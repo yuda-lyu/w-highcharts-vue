@@ -11,8 +11,27 @@ A vue component for highcharts and highstock.
 
 Highcharts and vue-highcharts are bundled in this package, no need to load them from cdn.
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-highcharts-vue/global.html).
+## 定位
+
+以Vue2封裝highcharts與highstock之圖表元件套件
+
+## 何時用 / 不適用
+
+- 適用:以 Highcharts 的 `options` 畫一般圖表(`w-highcharts-vue`),或時間序列與股價圖(`w-highstock-vue`)
+- 適用:`options` 常變動時以 `updateMode` 選擇重建或原地更新,元件隨容器尺寸重繪
+- 不適用:要用 ECharts 或 3D 圖表者請用 w-echarts-vue
+- 不適用:在 Node 端把 Highcharts 圖輸出成 PNG 請用 w-hc2png;Highcharts 的預設設定與圖上加註輔助函式請用 w-highcharts
+
+## API 一覽
+
+<!-- wpt:api:start files=components/WHighchartsVueAll.vue -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| WHighchartsVue | [options], [updateMode] |  |
+| WHighstockVue | [options], [updateMode] |  |
+
+<!-- wpt:api:end -->
 
 ## Example
 To view some examples for more understanding, visit examples:
@@ -94,6 +113,34 @@ new Vue({
 })
 ```
 
+## 用法
+
+以 `options` 畫折線圖(改寫自本 README〈Components〉與 `src/AppZoneWHighchartsVue.vue`):
+
+```vue
+<template>
+    <w-highcharts-vue style="width:620px;" :options="options"></w-highcharts-vue>
+</template>
+
+<script>
+import Vue from 'vue'
+import WHighchartsVue from 'w-highcharts-vue'
+
+Vue.use(WHighchartsVue) //註冊w-highcharts-vue與w-highstock-vue
+
+export default {
+    data: function() {
+        return {
+            options: {
+                title: { text: 'price' },
+                series: [{ name: 'AAPL', data: [29.9, 71.5, 106.4, 129.2] }],
+            },
+        }
+    },
+}
+</script>
+```
+
 ## Components
 
 | component | tag | description |
@@ -151,3 +198,6 @@ There are more differences of the same kind (`Series.update` rebuilds points und
 ### ResizeObserver
 
 Highcharts creates one `ResizeObserver` per chart on load and never disconnects it, even when `chart.reflow` is `false`; its callback keeps the destroyed chart alive, so recreating charts in a loop accumulates them (30 rebuilds left 32 `Chart` objects alive). This component records the observer created while a chart is built and disconnects it before the next rebuild and when the component is destroyed (2 objects stay alive, independent of the number of rebuilds). The component sets `chart.reflow: false` itself and follows the container size with `v-domresize`, so the disconnected observer never did anything useful.
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-highcharts-vue/global.html).

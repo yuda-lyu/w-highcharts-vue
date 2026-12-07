@@ -1,12 +1,13 @@
 {
   "name": "w-highcharts-vue",
-  "version": "1.0.82",
+  "version": "1.0.83",
+  "description": "以Vue2封裝highcharts與highstock之圖表元件套件",
   "main": "dist/w-highcharts-vue.umd.js",
   "dependencies": {
     "highcharts": "^11.4.8",
-    "w-component-vue": "^2.5.92",
-    "w-highcharts": "^1.0.80",
-    "wsemi": "^1.9.106"
+    "w-component-vue": "^2.5.93",
+    "w-highcharts": "^1.0.81",
+    "wsemi": "^1.9.107"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "^5.0.8",
@@ -20,8 +21,8 @@
     "eslint-plugin-promise": "^6.1.1",
     "eslint-plugin-vue": "^9.10.0",
     "vue": "^2.7.16",
-    "w-package-tools": "^1.1.36",
-    "w-package-tools-e2e": "^1.0.77"
+    "w-package-tools": "^1.1.37",
+    "w-package-tools-e2e": "^1.0.78"
   },
   "scripts": {
     "serve": "vue-cli-service serve",
@@ -64,7 +65,13 @@
     "highcharts",
     "highstock",
     "chart",
-    "plot"
+    "plot",
+    "stock-chart",
+    "visualization",
+    "圖表",
+    "繪圖",
+    "股價圖",
+    "時間序列圖"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT"
