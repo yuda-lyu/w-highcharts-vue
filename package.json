@@ -1,12 +1,12 @@
 {
   "name": "w-highcharts-vue",
-  "version": "1.0.81",
+  "version": "1.0.82",
   "main": "dist/w-highcharts-vue.umd.js",
   "dependencies": {
     "highcharts": "^11.4.8",
-    "w-component-vue": "^2.5.91",
-    "w-highcharts": "^1.0.79",
-    "wsemi": "^1.9.104"
+    "w-component-vue": "^2.5.92",
+    "w-highcharts": "^1.0.80",
+    "wsemi": "^1.9.106"
   },
   "devDependencies": {
     "@vue/cli-plugin-babel": "^5.0.8",
@@ -20,8 +20,8 @@
     "eslint-plugin-promise": "^6.1.1",
     "eslint-plugin-vue": "^9.10.0",
     "vue": "^2.7.16",
-    "w-package-tools": "^1.1.35",
-    "w-package-tools-e2e": "^1.0.75"
+    "w-package-tools": "^1.1.36",
+    "w-package-tools-e2e": "^1.0.77"
   },
   "scripts": {
     "serve": "vue-cli-service serve",
