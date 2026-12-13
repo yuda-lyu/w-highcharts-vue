@@ -1,5 +1,5 @@
 import domResize from 'w-component-vue/src/js/domResize.mjs'
-import isPropUnchanged from './isPropUnchanged.mjs'
+import isPropUnchanged from 'w-component-vue/src/js/isPropUnchanged.mjs'
 import getChartOptInfo from './getChartOptInfo.mjs'
 import cloneOptNoReflow from './cloneOptNoReflow.mjs'
 import getContainerSize from './getContainerSize.mjs'

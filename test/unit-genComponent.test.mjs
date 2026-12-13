@@ -1,6 +1,5 @@
 import assert from 'assert'
 import getContainerSize from '../src/js/getContainerSize.mjs'
-import isPropUnchanged from '../src/js/isPropUnchanged.mjs'
 import getChartOptInfo from '../src/js/getChartOptInfo.mjs'
 import cloneOptNoReflow from '../src/js/cloneOptNoReflow.mjs'
 
@@ -39,24 +38,6 @@ describe('getContainerSize', function() {
 
     it('padding大於外框時為0, 不回傳負數', function() {
         assert.deepStrictEqual(getContainerSize(mk({ w: 30, h: 0, style: { paddingLeft: '20px', paddingRight: '20px' } })), { width: 0, height: 0 })
-    })
-
-})
-
-
-describe('isPropUnchanged', function() {
-
-    it('內容相同之不同物件(模板物件字面值)視為未變更', function() {
-        assert.strictEqual(isPropUnchanged({ series: [{ data: [1, 2] }] }, { series: [{ data: [1, 2] }] }), true)
-    })
-
-    it('同一物件參照視為已變更(deep watcher偵測到內部異動, 如push資料點)', function() {
-        let o = { series: [{ data: [1, 2] }] }
-        assert.strictEqual(isPropUnchanged(o, o), false)
-    })
-
-    it('內容不同之物件視為已變更', function() {
-        assert.strictEqual(isPropUnchanged({ series: [{ data: [1, 2] }] }, { series: [{ data: [1, 3] }] }), false)
     })
 
 })

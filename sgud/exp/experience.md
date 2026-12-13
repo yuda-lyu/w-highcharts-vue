@@ -45,3 +45,10 @@
 - 單元測試要與環境無關:開跑前清除 `E2E_PORT_OFFSET`/`E2E_PORT_HOLD`(`applyEnv:false` 時共用函式仍以 `process.env` 之位移為起點;多開工具或手動指定時會使期望位移不符)、測試用埠自空閒區動態挑選且避開真實流程埠(同一次 `mocha --parallel` 有 e2e 檔在跑)、位址族不支援時 `this.skip()` 而非靜默退化為「無占用者」、探測 HTTP 失敗重試(高負載偶發逾時不當成被遮蔽)。
 - 跨套件:`w-converhp` 測試埠自 8300 起連續配發(`test/tools/ports.mjs`,數十個),與本套件 8301~8305(位移後 8401~8405 亦可能)重疊,該套件未導入、也未列於測試閘 `portGroups`;兩者同機同跑時本套件先綁則其測試失敗,其先綁則本套件換埠(本輪未實測此組合,以免干擾他套件)。
 - 變異測試若變異使 `opt`(如 `maxTries`)失效,單元測試會在預設 20 次位移上逐一 `describePortOwners`(PowerShell),單一變異可達 10 分鐘;變異腳本之 `spawnSync` 逾時須設短。
+
+## 四、hcv1141(2026-12-13)`isPropUnchanged` 改用 w-component-vue 共用模組之經驗
+
+- 本套件原有之 `isPropUnchanged` 與姊妹套件之同名檔逐字相同,已收入 w-component-vue 為公開深層模組(`w-component-vue/src/js/isPropUnchanged.mjs`,自 2.5.100 起;2.5.99 無,以 `npm pack w-component-vue@<版> --dry-run --json` 列檔可核對)。本套件只改一行匯入並刪除複本,匯入慣例同 `domResize`(深層匯入,由 rollup 打進元件包;e2e 以 `rollupFiles` 編譯 `src` 並跑真瀏覽器,154 案全綠即證打包可解析)。
+- 函數本身之單元案已搬至 w-component-vue,本套件**只守接線**。原本接線只有一側(內容相同之新物件不更新),「同一參照之物件內部異動(push 資料點)→ 會更新」在本套件完全沒有接線案(只有函數本身之單元案),此次補上;兩案各守 watcher 判斷之一側,變異可驗:判斷恆回 true(`if (true || …)`)→ 11 案紅(含新案;所有走重建/更新之案皆紅);判斷拿掉(恆 false)→ 只有「內容相同之新物件」1 案紅,新案仍綠。兩案缺一則另一側之變異存活。
+- 新接線案要有鑑別力:異動(`push(3)`)發生在**建圖之後**,斷言新圖(或 `chart.update` 之引數)為異動後之內容 `[1, 2, 3]`;建圖用 `cloneOptNoReflow` 之複本,故若 watcher 誤略過或誤用舊內容,斷言會紅。
+- 已知限制(共用模組,維持現狀):頂層為陣列之值於同一參照時回 true;`options` 型別為 Object,不受影響。

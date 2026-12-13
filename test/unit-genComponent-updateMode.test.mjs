@@ -212,6 +212,30 @@ describe('genComponent: updateMode與重建', function() {
         }
     })
 
+    it("同一參照之物件內部異動(例如push資料點, deep watcher以同一物件為新舊值觸發)視為已變更: 預設重建、'update'就地更新, 皆以異動後之內容為準", function() {
+        let mk = () => ({ series: [{ data: [1, 2] }] })
+        let want = { chart: { reflow: false }, series: [{ data: [1, 2, 3] }] }
+
+        //預設與'rebuild': 銷毀舊圖並以異動後之內容新建
+        for (let um of [undefined, 'rebuild']) {
+            let o = mk()
+            let e = mkEnv({ options: o, updateMode: um })
+            e.mount()
+            o.series[0].data.push(3)
+            e.change(o, o)
+            assert.deepStrictEqual(e.calls, ['create#1', 'destroy#1', 'create#2'], String(um))
+            assert.deepStrictEqual(e.charts[1].opt, want, String(um))
+        }
+
+        //'update': 就地更新, 以異動後之內容呼叫chart.update
+        let o = mk()
+        let e = mkEnv({ options: o, updateMode: 'update' })
+        e.mount()
+        o.series[0].data.push(3)
+        e.change(o, o)
+        assert.deepStrictEqual(e.calls, ['create#1', ['update#1', want, true, true]])
+    })
+
     it("updateMode為'update': 維持就地更新, 以cloneOptNoReflow(新設定)呼叫chart.update(opt, true, true), 不destroy不重建", function() {
         let e = mkEnv({ options: { series: [{ data: [1] }] }, updateMode: 'update' })
         e.mount()

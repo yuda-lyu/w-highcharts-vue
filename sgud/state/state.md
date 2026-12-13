@@ -4,11 +4,13 @@
 
 ## 版本與驗證
 
-- `package.json` version:1.0.29(本輪未改版、未發布;發布由主控進行)
+- `package.json` version:1.0.91(本輪未改版、未發布;發布由主控進行);`w-component-vue` 相依 `^2.5.100`(該版起含共用模組 `src/js/isPropUnchanged.mjs`,2.5.99 無)
 - 驗證於:Highcharts 11.4.8(`node_modules/highcharts`)、Vue 2.7.16、Chromium 1243(playwright,w-package-tools-e2e 1.0.14)
 - 最近驗證(2026-11-01 hc33fix 修正輪):`npm test` 134 passing(src 編譯與 dist 各多次皆全綠,無間歇失敗);修前紅(HEAD 之 src)79 failing;變異1(恆`chart.update`)78 failing、變異2(不捕捉 ResizeObserver)4 failing
 - `./dist` 已於本輪依`toolg/gDistRollupComps.mjs`重建(含`updateMode`)
 - 最近驗證(2026-11-05 hc309 e2e埠自動換埠導入輪):`npm test`(`quiet-run --lock`,凍結碼)**156 passing／0 failing／0 pending**(134既有＋`unit-e2ePortReserve`22案);無占用時五流程皆印`[e2e-port] 埠 [830x](基準埠)`;真實占用者情境(雙棧/`127.0.0.1`/`0.0.0.0`/`::`占用者,單埠與五埠全占,整套)全綠且整組換至84xx、占用者PID存活且仍回應、被測碼打到0次、占用者127.0.0.1客戶端未被遮蔽;基準埠與位移埠產圖12/12位元組全同;與w-maplibregl-vue之e2e同時跑兩者皆綠(無共用埠);變異13/13擊殺。`test/pics`不存在(本套件不建像素標準圖),無任何標準圖變動;產品碼0改動
+
+- 最近驗證(2026-12-13 hcv1141 `isPropUnchanged` 改用 w-component-vue 共用模組):`npm test`(`quiet-run --lock`)**154 passing／0 failing／0 pending**(HEAD 之 156 案 −3〔搬至 w-component-vue 之單元案〕+1〔新接線案〕);`test/pics`、`./testPending`、`test/_tmp` 皆不存在(本套件不建像素標準圖),無標準圖變動;接線變異:watcher 判斷恆 true → 11 failing(含新案),判斷拿掉(恆 false)→ 1 failing(僅既有「內容相同之新物件」案)
 
 ## 功能現況
 
@@ -18,6 +20,7 @@
 | prop `updateMode` | 已做:`'rebuild'`(預設)/`'update'`;非預期值用預設,不報錯 | R02 | `unit-genComponent-updateMode`、`e2e-update-mode` | `src/js/getUpdateMode.mjs`;兩元件皆轉傳 |
 | ResizeObserver 捕捉與解除 | 已做:重建前與銷毀時 disconnect;含非同步圖片之圖亦收集 | R03 | `unit-genComponent-updateMode`、`e2e-rebuild-resource` | `src/js/trackResizeObserver.mjs` |
 | 容器尺寸同步(v-domresize)、百分比高度、固定寬高、`chart.reflow:false` | 已做(行為未改),重建後仍成立 | R04 | `e2e-rebuild-resource`、`unit-genComponent*` | |
+| `options` 新舊值判定(內容相同之新物件不更新;同一參照內部異動視為已變更) | 已做:判定函數改用 w-component-vue 共用模組(`w-component-vue/src/js/isPropUnchanged.mjs`),本套件無複本;接線兩側各一案 | R04 | `unit-genComponent-updateMode`(接線2案)、`e2e-rebuild-resource`;函數本身之單元案在 w-component-vue | `src/js/genComponent.mjs`;已知限制:頂層為陣列之值於同一參照時回 true(與共用模組同,維持現狀;`options` 型別為 Object 不受影響) |
 | 建圖失敗後恢復 | 已做:`isLive`旗標,失敗後下一次設定變更可重建 | R04 | `e2e-rebuild-resource`、`unit-genComponent-updateMode` | |
 | `chart.update`已知狀況與問題之文件 | 已做:兩元件 prop JSDoc、`genComponent.mjs`檔頭、`README.md`〈updateMode〉、`sgud/exp/experience.md` | R05 | `e2e-update-mode`〈已知差異屬實〉組 | |
 | e2e測試站port自動換埠(規格`dspec/e2e埠與多套件同跑.md`) | 已做:五流程基準埠8301~8305單一定義於`test/tools/e2ePorts.mjs`;被占用時各流程自動換埠(`reserveE2ePorts` `applyEnv:false`)、綁定被搶走重選、絕不殺占用者、實際埠印出;無下殺站點、無寫死網址埠、無畫面含埠流程 | R06 | `unit-e2ePortReserve`(PR-001~016)、五個`e2e-*` | `createFlow`之`inj`僅供單元測試注入 |

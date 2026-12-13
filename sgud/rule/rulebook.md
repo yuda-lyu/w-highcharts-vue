@@ -9,13 +9,13 @@
 | R01 | 同一份設定之圖等同新建(預設`updateMode:'rebuild'`) | 已做 | `e2e-update-vs-fresh`、`e2e-geo-like`、`e2e-navigator` |
 | R02 | `updateMode`非預期值依K3視為未給、用預設`'rebuild'` | 已做 | `unit-genComponent-updateMode`、`e2e-update-mode` |
 | R03 | 重建不累積ResizeObserver與Chart殼物件,銷毀組件即解除 | 已做 | `unit-genComponent-updateMode`、`e2e-rebuild-resource` |
-| R04 | 重建不改變外觀與尺寸行為(v-domresize、百分比高度、固定寬度、reflow、isPropUnchanged) | 已做 | `e2e-rebuild-resource`、`unit-genComponent`、`unit-genComponent-updateMode` |
+| R04 | 重建不改變外觀與尺寸行為(v-domresize、百分比高度、固定寬度、reflow、w-component-vue之isPropUnchanged) | 已做 | `e2e-rebuild-resource`、`unit-genComponent`、`unit-genComponent-updateMode` |
 | R05 | `chart.update`之已知狀況與問題寫入註解與文件,且文件主張於已裝Highcharts版本屬實 | 已做 | `e2e-update-mode`(〈已知差異屬實〉組) |
 | R06 | e2e測試站基準port被占用時自動換埠、絕不殺占用者、不遮蔽占用者(規格`dspec/e2e埠與多套件同跑.md`E1~E6) | 已做 | `unit-e2ePortReserve`(PR-001~016)、五個`e2e-*` |
 
 ## R01 同一份設定之圖等同新建(預設重建)
 
-**規則**:元件由設定A建圖後,父層將`options`改為設定B(內容不同之新物件),預設(`updateMode`未給或為`'rebuild'`)須銷毀舊圖並以`cloneOptNoReflow(B)`新建,結果與直接以B新建者相同(不變式INV-1);只有`updateMode:'update'`(opt-in)才走`chart.update`,且該模式不保證等同新建.內容相同之新物件(`isPropUnchanged`)兩模式皆不更新.
+**規則**:元件由設定A建圖後,父層將`options`改為設定B(內容不同之新物件),預設(`updateMode`未給或為`'rebuild'`)須銷毀舊圖並以`cloneOptNoReflow(B)`新建,結果與直接以B新建者相同(不變式INV-1);只有`updateMode:'update'`(opt-in)才走`chart.update`,且該模式不保證等同新建.內容相同之新物件(w-component-vue之`isPropUnchanged`,見R04)兩模式皆不更新.
 
 **why**:`chart.update`為合併而非取代,且Highcharts自身之update與new不等價(新建首算刻度用縮減軸長,1b),任何選項層補丁都無法保證等同(hc33調研:方案②原型仍有11/47場景可見差異);1.0.23~1.0.29預設就地更新致下游e2e標準圖與規格(同設定同圖)失效(Gitea #33).已知差異全文見`src/js/genComponent.mjs`〈chart.update之已知狀況與問題〉與`sgud/exp/experience.md`.
 
@@ -31,7 +31,7 @@
 ## R02 updateMode之值檢測(跨套件規格K3)
 
 **規則**:`updateMode`為opt性質之prop,`'update'`以外之任何輸入(未給、null、空字串、非字串、未知字串、大小寫不同、前後空白)皆視為未給、改用預設`'rebuild'`,不報錯、不使Vue對型別報警(prop不宣告`type`);檢測函數為`src/js/getUpdateMode.mjs`(嚴格全等'update').
-**依據**:`C:\opensrcOper\dspec\輸入參數之檢測機制.md` K2、K3;K3之`opt.debug`警告僅適用具opt之函數,Vue prop不適用,故不輸出警告.
+**依據**:跨套件規格〈輸入參數之檢測機制〉K2、K3;K3之`opt.debug`警告僅適用具opt之函數,Vue prop不適用,故不輸出警告.
 **盤點指令**:`Grep "updateMode" src/` → 預期:`getUpdateMode.mjs`、`genComponent.mjs`(prop與watcher)、兩個`.vue`(prop與轉傳)
 **測試**:`test/unit-genComponent-updateMode.test.mjs`(19值全數回`'rebuild'`、prop不宣告type)、`test/e2e-update-mode.test.mjs`(未給與9種非預期值皆重建:互動狀態重置)
 
@@ -44,7 +44,11 @@
 ## R04 重建不改變外觀與尺寸行為
 
 **規則**:重建後`chartInfo`依新設定重算、`resizeOpt`以新`refreshKey`更換(`v-domresize`重新比較),容器尺寸同步、百分比高度、固定寬高、`chart.reflow:false`不同步、自動高度容器於圖已捲出可視區時重建不使捲動位置與容器高度改變;建圖拋錯後`vm.chart`為null、舊圖已釋放,其後設定變更可重建恢復(`isLive`旗標取代原`!vo.chart`判斷,銷毀後仍不處理).
-**測試**:`test/e2e-rebuild-resource.test.mjs`(尺寸同步、60%高度、固定寬度、reflow、捲動、建圖失敗恢復)、`test/unit-genComponent-updateMode.test.mjs`(resizeOpt、chartInfo、sizeFrame取消、isLive、失敗恢復)、`test/unit-genComponent.test.mjs`(輔助函數)
+**prop新舊值判定(`isPropUnchanged`)**:`options`之deep watcher以w-component-vue之共用深層模組判定新舊值是否視為未變更(`genComponent.mjs`以`w-component-vue/src/js/isPropUnchanged.mjs`匯入,與`domResize`同一慣例;本套件不另存複本):內容相同之新物件(模板物件字面值每次重繪皆為新物件)不更新也不重建;同一參照之物件(deep watcher偵測到內部異動,如push資料點)視為已變更,依`updateMode`重建或就地更新,且以異動後之內容為準.函數本身之單元案(內容相同/同一參照/內容不同等)在w-component-vue之`test/unit-isPropUnchanged.test.mjs`,本套件只守接線:watcher判斷之兩側各一案(見下〈測試〉).已知限制(與共用模組同,維持現狀):頂層為陣列之值於同一參照時回true;`options`prop型別為Object,不受影響.
+**盤點指令**(站點全集與判準:已套=各1處):
+- `Grep "isPropUnchanged" src/` → 預期僅`src/js/genComponent.mjs`之匯入(來源為`w-component-vue/src/js/isPropUnchanged.mjs`)與watcher呼叫各1處;`src/js/`下不得有本地`isPropUnchanged.mjs`、不得有`./isPropUnchanged.mjs`相對匯入
+- `Grep "isPropUnchanged" test/` → 預期僅`unit-genComponent-updateMode.test.mjs`(接線案之標題/註解),無對複本之匯入
+**測試**:`test/e2e-rebuild-resource.test.mjs`(尺寸同步、60%高度、固定寬度、reflow、捲動、建圖失敗恢復)、`test/unit-genComponent-updateMode.test.mjs`(resizeOpt、chartInfo、sizeFrame取消、isLive、失敗恢復;**isPropUnchanged接線2案**:①內容相同之新物件不更新也不重建,預設/`'rebuild'`/`'update'`皆然;②同一參照之物件內部異動(push資料點)視為已變更,預設與`'rebuild'`重建、`'update'`就地更新,皆以異動後之內容為準)、`test/unit-genComponent.test.mjs`(輔助函數)
 
 ## R05 `chart.update`已知狀況寫入文件且屬實
 
@@ -52,7 +56,7 @@
 **盤點指令**:`Grep "已知差異|已知狀況" src/ README.md`;`Grep "updateMode" README.md src/components`
 **測試**:`test/e2e-update-mode.test.mjs`之〈updateMode為'update'時文件所列已知差異於Highcharts 11.4.8屬實〉組(差異(1)(2)(4)(5)(6)各一案;(3)(7)由保留縮放/導覽列/圖例/點選取案覆蓋)
 
-## R06 e2e測試站port自動換埠(2026-11-05 hc309;規格 `C:\opensrcOper\dspec\e2e埠與多套件同跑.md` E1~E8、§5)
+## R06 e2e測試站port自動換埠(2026-11-05 hc309;跨套件規格〈e2e埠與多套件同跑〉E1~E8、§5)
 
 **規則**:
 1. **E1 基準埠單一定義**:五個流程之基準port只定義於`test/tools/e2ePorts.mjs`之`FLOW_PORTS`(≥8000、固定、不隨機;值同下方〈e2e映射〉);`e2e-setup.mjs`自其匯入,不另有字面。沒有占用時即基準埠(位移0),行為與導入前相同。
@@ -79,7 +83,8 @@
 |---|---|
 | `test/tools/e2ePorts.mjs`、`test/tools/e2e-setup.mjs`(`createFlow`/`startServer`)、`test/tools/e2eLib.mjs` | 全部,尤其`unit-e2ePortReserve` |
 | `src/js/genComponent.mjs`、`getUpdateMode.mjs`、`trackResizeObserver.mjs`、`src/components/*.vue` | 全部(`npm test`,約2分鐘級) |
-| `getContainerSize`、`getChartOptInfo`、`cloneOptNoReflow`、`isPropUnchanged` | `unit-genComponent`、`unit-genComponent-updateMode`、`e2e-rebuild-resource` |
+| `getContainerSize`、`getChartOptInfo`、`cloneOptNoReflow` | `unit-genComponent`、`unit-genComponent-updateMode`、`e2e-rebuild-resource` |
+| `genComponent.mjs`對w-component-vue之`isPropUnchanged`之匯入與watcher判斷(升級w-component-vue時亦同) | `unit-genComponent-updateMode`(接線2案)、`e2e-rebuild-resource` |
 | `iniHighcharts.mjs`、`highcharts`/`w-highcharts`版本升級 | 全部,尤其`e2e-update-mode`〈已知差異屬實〉組與`e2e-update-vs-fresh` |
 | `test/host/*`、`test/tools/*` | 全部 |
 
