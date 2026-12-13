@@ -1,12 +1,12 @@
 {
   "name": "w-highcharts-vue",
-  "version": "1.0.92",
+  "version": "1.0.93",
   "description": "以Vue2封裝highcharts與highstock之圖表元件套件",
   "main": "dist/w-highcharts-vue.umd.js",
   "dependencies": {
     "highcharts": "^11.4.8",
-    "w-component-vue": "^2.5.100",
-    "w-highcharts": "^1.0.86",
+    "w-component-vue": "^2.5.101",
+    "w-highcharts": "^1.0.87",
     "wsemi": "^1.9.113"
   },
   "devDependencies": {
@@ -22,7 +22,7 @@
     "eslint-plugin-vue": "^9.10.0",
     "vue": "^2.7.16",
     "w-package-tools": "^1.1.40",
-    "w-package-tools-e2e": "^1.0.86"
+    "w-package-tools-e2e": "^1.0.87"
   },
   "scripts": {
     "serve": "vue-cli-service serve",
