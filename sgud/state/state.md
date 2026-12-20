@@ -33,4 +33,4 @@
 - 未測:容器`display:none`時建圖、Highmaps/Gantt、Highcharts 11.4.8 與 Chromium 1243 以外之組合;`responsive.rules`切換
 - `package.json`新增 devDependency `w-package-tools-e2e ^1.0.14`(供真瀏覽器 e2e;npm install 順帶使`package-lock.json`大幅增加,並使`package.json`末尾多一換行)
 - 測試機需已安裝 playwright 之 Chromium(同姊妹套件);未安裝時`launchBrowser`會先下載
-- 埠(R06)已知缺口:①偵測與綁定之間若有未導入之行程改綁萬用位址(`0.0.0.0`/`::`),Windows 下我方 `127.0.0.1` 綁定不會得 EADDRINUSE,仍會遮蔽該行程(固有時間窗,僅毫秒級;已導入之套件由預約排他涵蓋);②`w-converhp` 測試埠自 8300 起連續配發而與 8301~8305 重疊,該套件未導入且未列測試閘 `portGroups`(待主控評估);③POSIX(Linux CI)路徑未實測(共用套件自述僅有注入測試);④`setup` 與 `teardown` 無互斥——`before` 逾時(>300 秒編譯)後 `setup` 才完成者會留下未關之站與預約(需編譯超過逾時才發生,未重現)
+- 埠(R06)已知缺口:①偵測與綁定之間若有未導入之行程改綁萬用位址(`0.0.0.0`/`::`),Windows 下我方 `127.0.0.1` 綁定不會得 EADDRINUSE,仍會遮蔽該行程(固有時間窗,僅毫秒級;已導入之套件由預約排他涵蓋);②`w-conver-hapi` 測試埠自 8300 起連續配發而與 8301~8305 重疊,該套件未導入且未列測試閘 `portGroups`(待主控評估);③POSIX(Linux CI)路徑未實測(共用套件自述僅有注入測試);④`setup` 與 `teardown` 無互斥——`before` 逾時(>300 秒編譯)後 `setup` 才完成者會留下未關之站與預約(需編譯超過逾時才發生,未重現)

@@ -43,7 +43,7 @@
 - 行程內監聽者(靜態站)的導入形狀:`reserveE2ePorts([base], { applyEnv:false, avoid })` 於 `setup`(編譯後、綁定前)取保留、`listenWithReselect` 綁定遇 `EADDRINUSE` 重選、`teardown` 釋放;`origin` 於綁定後才確定,故為 getter,`openCase` 在 `setup` 前拋錯。`startServer` 包裝錯誤時要保留 `err.code`,否則重選認不得 `EADDRINUSE`。
 - `mocha --parallel` 下多個 worker 各自載入 `e2e-setup.mjs`:不要在模組最上層取保留(會每個 worker 一份且不釋放),在 `before`(`setup`)取、`after`(`teardown`)放;各流程基準埠相差 1~4、位移為 100 的倍數,不會選到同一實際埠。
 - 單元測試要與環境無關:開跑前清除 `E2E_PORT_OFFSET`/`E2E_PORT_HOLD`(`applyEnv:false` 時共用函式仍以 `process.env` 之位移為起點;多開工具或手動指定時會使期望位移不符)、測試用埠自空閒區動態挑選且避開真實流程埠(同一次 `mocha --parallel` 有 e2e 檔在跑)、位址族不支援時 `this.skip()` 而非靜默退化為「無占用者」、探測 HTTP 失敗重試(高負載偶發逾時不當成被遮蔽)。
-- 跨套件:`w-converhp` 測試埠自 8300 起連續配發(`test/tools/ports.mjs`,數十個),與本套件 8301~8305(位移後 8401~8405 亦可能)重疊,該套件未導入、也未列於測試閘 `portGroups`;兩者同機同跑時本套件先綁則其測試失敗,其先綁則本套件換埠(本輪未實測此組合,以免干擾他套件)。
+- 跨套件:`w-conver-hapi` 測試埠自 8300 起連續配發(`test/tools/ports.mjs`,數十個),與本套件 8301~8305(位移後 8401~8405 亦可能)重疊,該套件未導入、也未列於測試閘 `portGroups`;兩者同機同跑時本套件先綁則其測試失敗,其先綁則本套件換埠(本輪未實測此組合,以免干擾他套件)。
 - 變異測試若變異使 `opt`(如 `maxTries`)失效,單元測試會在預設 20 次位移上逐一 `describePortOwners`(PowerShell),單一變異可達 10 分鐘;變異腳本之 `spawnSync` 逾時須設短。
 
 ## 四、hcv1141(2026-12-13)`isPropUnchanged` 改用 w-component-vue 共用模組之經驗
