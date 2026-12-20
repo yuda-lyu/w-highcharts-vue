@@ -1,11 +1,11 @@
 {
   "name": "w-highcharts-vue",
-  "version": "1.0.106",
+  "version": "1.0.107",
   "description": "以Vue2封裝highcharts與highstock之圖表元件套件",
   "main": "dist/w-highcharts-vue.umd.js",
   "dependencies": {
     "highcharts": "^11.4.8",
-    "w-component-vue": "^2.5.117",
+    "w-component-vue": "^2.5.118",
     "w-highcharts": "^1.0.93",
     "wsemi": "^1.9.120"
   },
