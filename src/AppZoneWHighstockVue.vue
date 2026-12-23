@@ -152,8 +152,6 @@ export default {
                     }]
                 },
             },
-            'actions': [
-            ],
         }
     },
 }

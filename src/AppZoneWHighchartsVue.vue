@@ -512,8 +512,6 @@ export default {
                     }]
                 },
             },
-            'actions': [
-            ],
         }
     },
 }

@@ -12,7 +12,6 @@ import cvCasename from './cvCasename.mjs'
 
 let fdSrc = './src/'
 let fdTestHtml = './test-html/'
-let fdTestSrc = './test-action/'
 
 
 let $setting = {
@@ -161,10 +160,8 @@ function writeHtml(v) {
         mounted: v.mounted,
         computed: v.computed,
         methods: v.methods,
-        action: v.action,
         procHtml,
         fpHtml: `${fdTestHtml}${v.fn}.html`,
-        fpAction: `${fdTestSrc}${v.fn}.action.json`,
     }
 
     //extractHtml
@@ -180,7 +177,7 @@ function extractAppZone(fn) {
     // console.log('hh', hh)
 
     //parseVueCode
-    let { tmp, data, mounted, computed, methods, action } = parseVueCode(hh)
+    let { tmp, data, mounted, computed, methods } = parseVueCode(hh)
 
     //vue屬性轉kebab, 記得要在cheerio處理前, 否則attr都會被改成小寫
     tmp = kebabPropsVueTemp(tmp)
@@ -241,7 +238,7 @@ function extractAppZone(fn) {
         let fn = `${kbname}_${cvCasename(fnc)}`
 
         //writeHtml
-        writeHtml({ name, kbname, casename, tmp, data, mounted, computed, methods, action, fn })
+        writeHtml({ name, kbname, casename, tmp, data, mounted, computed, methods, fn })
 
     })
 
@@ -255,11 +252,6 @@ function main() {
     cleanFolder(fdTestHtml)
     //fs.mkdirSync(fdTestHtml)
     //await fs.promises.mkdir(fdTestHtml)
-
-    //fdTestSrc
-    cleanFolder(fdTestSrc)
-    //fs.mkdirSync(fdTestSrc)
-    //await fs.promises.mkdir(fdTestSrc)
 
     //getFiles
     let ltfs = getFiles(fdSrc)
