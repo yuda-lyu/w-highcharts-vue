@@ -12,10 +12,13 @@
 | R04 | 重建不改變外觀與尺寸行為(v-domresize、百分比高度、固定寬度、reflow、w-component-vue之isPropUnchanged) | 已做 | `e2e-rebuild-resource`、`unit-genComponent`、`unit-genComponent-updateMode` |
 | R05 | `chart.update`之已知狀況與問題寫入註解與文件,且文件主張於已裝Highcharts版本屬實 | 已做 | `e2e-update-mode`(〈已知差異屬實〉組) |
 | R06 | e2e測試站基準port被占用時自動換埠、絕不殺占用者、不遮蔽占用者(規格`dspec/e2e埠與多套件同跑.md`E1~E6) | 已做 | `unit-e2ePortReserve`(PR-001~016)、五個`e2e-*` |
+| R07 | 尺寸同步是否執行依當下狀態判斷;建圖、更新、銷毀中途拋錯或組件已銷毀時,資源與偵測狀態仍與現況一致 | 已做 | `unit-genComponent-updateMode`、`e2e-rebuild-resource` |
+| R08 | 無效之`options`、`chart`、寬高視為未給,寬高是否固定與Highcharts之採用判準相同 | 已做 | `unit-genComponent`、`e2e-rebuild-resource` |
+| R09 | Highcharts初始化:無window環境不拋錯,中途失敗可重試 | 已做 | `unit-iniHighcharts` |
 
 ## R01 同一份設定之圖等同新建(預設重建)
 
-**規則**:元件由設定A建圖後,父層將`options`改為設定B(內容不同之新物件),預設(`updateMode`未給或為`'rebuild'`)須銷毀舊圖並以`cloneOptNoReflow(B)`新建,結果與直接以B新建者相同(不變式INV-1);只有`updateMode:'update'`(opt-in)才走`chart.update`,且該模式不保證等同新建.內容相同之新物件(w-component-vue之`isPropUnchanged`,見R04)兩模式皆不更新.
+**規則**:元件由設定A建圖後,父層將`options`改為設定B(內容不同之新物件),預設(`updateMode`未給或為`'rebuild'`)須銷毀舊圖並以`cloneOptNoReflow(B)`新建,結果與直接以B新建者相同(不變式INV-1);只有`updateMode:'update'`(opt-in)才走`chart.update`,且該模式不保證等同新建.內容相同之新物件(w-component-vue之`isPropUnchanged`,見R04)兩模式皆不更新;其內容比較為lodash之`isEqual`,故函數依參照比較(寫於模板內之函數每次重繪皆視為變更)、顯式`undefined`之鍵與省略該鍵視為不同,屬刻意界限(不改比對規則),須載明於README〈updateMode〉與兩元件`options`之prop說明.
 
 **why**:`chart.update`為合併而非取代,且Highcharts自身之update與new不等價(新建首算刻度用縮減軸長,1b),任何選項層補丁都無法保證等同(hc33調研:方案②原型仍有11/47場景可見差異);1.0.23~1.0.29預設就地更新致下游e2e標準圖與規格(同設定同圖)失效(Gitea #33).已知差異全文見`src/js/genComponent.mjs`〈chart.update之已知狀況與問題〉與`sgud/exp/experience.md`.
 
@@ -37,9 +40,9 @@
 
 ## R03 ResizeObserver捕捉與解除
 
-**規則**:Highcharts每建一圖於onload無條件`new ResizeObserver`且不解除(`highstock.src.js:36551-36559`、`:37262`),本元件以`src/js/trackResizeObserver.mjs`於建圖期間包裝`window.ResizeObserver`收集實例,於下次重建前與組件銷毀時`disconnect()`;建圖時`chart.hasLoaded`為false(含非同步載入圖片)者,於圖實例包裝`setReflow`使載入後建立之偵測器同樣被收集;重建先disconnect再destroy.
+**規則**:Highcharts每建一圖於onload無條件`new ResizeObserver`且不解除(`highstock.src.js:36551-36559`、`:37262`),本元件以`src/js/trackResizeObserver.mjs`於建圖期間暫時包裝`ResizeObserver.prototype.observe`,只收集觀察本圖容器(`vm.$el`)之實例,於下次重建前與組件銷毀時`disconnect()`;不替換`window.ResizeObserver`本身,使用端於建圖期間之回呼(如`chart.events.load`)內另建而觀察其他元素之偵測器不得收集(界限:觀察圖表容器本身者無從與Highcharts所建者區分,仍隨圖解除);建圖時`chart.hasLoaded`為false(含非同步載入圖片)者,於圖實例包裝`setReflow`使載入後建立之偵測器同樣被收集;重建先disconnect再destroy.
 **盤點指令**:`Grep "ResizeObserver" src/` → 預期僅`trackResizeObserver.mjs`(包裝)與`genComponent.mjs`(收集/解除)
-**測試**:`test/unit-genComponent-updateMode.test.mjs`(假ResizeObserver:收集、還原、拋錯還原、重建N次存活1個、非同步載入)、`test/e2e-rebuild-resource.test.mjs`(真瀏覽器:重建30次後存活ResizeObserver數與存活`Highcharts.Chart`物件數不增長,含Highstock與含圖片之圖;銷毀後與掛載前相同)
+**測試**:`test/unit-genComponent-updateMode.test.mjs`(假ResizeObserver:只收集觀察容器者、引數與回傳值原樣轉交、巢狀、還原、拋錯還原、重建N次存活1個、非同步載入)、`test/e2e-rebuild-resource.test.mjs`(真瀏覽器:重建30次後存活ResizeObserver數與存活`Highcharts.Chart`物件數不增長,含Highstock與含圖片之圖;銷毀後與掛載前相同;使用端於load內另建之偵測器於重建與銷毀後仍有效)
 
 ## R04 重建不改變外觀與尺寸行為
 
@@ -65,7 +68,7 @@
 4. **E5 綁定被搶走**:`listenWithReselect(reservation, base, listenFn)`遇`EADDRINUSE`呼叫`reservation.reselect()`換下一位移;用盡(預設20次)即拋`E2E_PORT_EXHAUSTED`寫明占用者。`startServer`須保留`err.code`。
 5. **E6 印出實際埠**:共用函式印`[e2e-port] 基準埠 [P] → 實際埠 [P'](位移 N)`(無占用時為`埠 [P](基準埠)`),`createFlow`另印`[e2e-port] 流程 <代號> 測試站 <origin>`。
 6. **E7 畫面含埠**:本套件**無**畫面含埠之流程——不建像素標準圖(見〈e2e映射〉偏離1),比對為同一頁並排之更新後/新建兩張元素截圖;宿主頁`test/host/*`只用根相對路徑(`/bundle/`、`/host/`、`/node_modules/vue/`),無`location`/埠顯示。故無須`baseOnly`或`overlayRegions`;日後新增含埠畫面之流程須依共用套件README§2.12處理並更新本條。
-7. **E8 非e2e測試之監聽埠**:`OTHER_TEST_PORTS`(`reserveE2ePorts`之`avoid`)＝本專案其他測試寫死並實際監聽之埠,實查為**空**(unit-*、all除單元測試自身以OS挑選之高位埠外無監聽);新增寫死監聽之測試須列入並更新PR-013。
+7. **E8 非e2e測試之監聽埠**:`OTHER_TEST_PORTS`(`reserveE2ePorts`之`avoid`)＝本專案其他測試寫死並實際監聽之埠,實查為**空**(unit-*除單元測試自身以OS挑選之高位埠外無監聽);新增寫死監聽之測試須列入並更新PR-013。
 8. **寫死之網址與埠**:`test/`內不得有`localhost:數字`、`127.0.0.1:數字`(PR-014);測試用站台網址一律`flow.origin`。
 
 **盤點指令**(站點全集與判準:全為0或單一處即已套):
@@ -77,6 +80,40 @@
 **測試**:`test/unit-e2ePortReserve.test.mjs`(22案;全為真實監聽、與環境無關:測試用埠自空閒區動態挑選、期望位移由實際綁定檢查動態算出、占不到(已被他人占用)視為已占用、本機不支援該位址族(如無IPv6)則`this.skip()`並於輸出可見、開跑前清除`E2E_PORT_OFFSET`/`E2E_PORT_HOLD`、不碰真實流程埠8301~8305)。PR-001無占用即基準埠;PR-002×5占用者綁定雙棧/`127.0.0.1`/`0.0.0.0`/`::`/`::1`;PR-003不寫環境變數且各流程獨立;PR-004預約排他;PR-005`avoid`;PR-006綁定被搶走重選;PR-007重選用盡不殺;PR-008非`EADDRINUSE`原樣拋出;PR-009×3`createFlow`於三種占用者下換埠、不遮蔽占用者、teardown釋放保留;PR-010偵測後被搶走(注入偵測函數)經`startServer`之`err.code`重選;PR-011`setup`前`openCase`拋錯;PR-012～016靜態守護(基準埠表與帳本/測試檔一致、無額外監聽、無寫死網址埠、無下殺、接線)。
 **實跑證據**:真實占用者驅動(`tmp/hc309/scenario.mjs`,證據夾見hc309報告)——占用基準埠後整組換埠、占用者PID存活且仍回應、被測碼打到0次、占用者127.0.0.1客戶端未被遮蔽;修前(舊碼)雙棧占用者下測試綠但103/129次探測被遮蔽、`127.0.0.1`占用者下5個e2e檔全拋錯。變異13/13擊殺。
 
+## R07 尺寸同步與中途失敗之狀態
+
+**規則**:
+1. 圖表尺寸同步之唯一出口為`syncSize`,執行當下重查三項:圖表仍在、`chartInfo.reflow`非false、容器寬高皆不為0;任一不成立即不`setSize`(隱藏容器之`setSize`會以Highcharts預設寬600重繪).百分比高度者延至下一幀,同一幀至多排定一次.
+2. 已排定之同步只於圖表釋放(`releaseChart`:重建、銷毀)時取消;`'update'`模式之就地更新**不取消**:取消版於逐幀更新`options`時,2秒內128次更新仍未同步(不取消者約40毫秒),而第1點之重查已足以擋下不該執行者.
+3. `releaseChart`為釋放之唯一出口,建圖結束時若無圖表(建構函數拋錯)或組件已銷毀(使用端於建圖期間之回呼內`$destroy`)即呼叫,不留圖表與偵測器.Highcharts於繪製前即把圖表登記於`Highcharts.charts`,故建構函數拋錯時以`getBuiltChart`取回(只看本次建圖後登記、容器相同者):`hasRendered`者(`chart.events.load`等回呼拋錯)照常由組件管理;只建到一半者以`discardHalfChart`銷毀,否則每失敗一次即多留一張.錯誤皆照常往外拋.
+4. 舊圖`destroy`拋錯時仍以新設定建圖,錯誤照常拋出;並移除容器上之`data-highcharts-chart`標記,否則Highcharts於同容器建圖時再次銷毀該舊圖而再次拋錯,其後皆建不起來(界限:`chart.events.destroy`恆拋錯者,該舊圖仍留在`Highcharts.charts`,由使用端修正其回呼).
+5. 使用端已自行銷毀圖表(Highcharts銷毀時刪除其全部屬性,以`chart.renderer`判定)者,`'update'`模式亦改走重建,與重建模式同一處置.
+6. `options`變更與初建之處理不論成敗,結束時皆以`genResizeOpt`更換`resizeOpt`:無圖表或`reflow`為false即解除偵測.`'update'`模式之`chartInfo`於呼叫`chart.update`前即更新:Highcharts拋錯(如無效之系列型別)前已將新設定之`chart`併入圖表,故以新設定為準(實測`chart.options.chart.width`為新值).
+
+**盤點指令**(站點全集:各式於`src/js/genComponent.mjs`之程式碼列,不計註解):
+- `Grep "setSize\(" src/js` → 1處(`syncSize`);`Grep "syncSize\(" src/js` → 2處呼叫(`onDomResize`之兩分支)
+- `Grep "\.destroy\(" src/js` → 2處(`releaseChart`、`discardHalfChart`);`Grep "Highcharts\.charts" src/js` → 讀取2處(`getBuiltChart`、`createChart`)、寫入1處(`discardHalfChart`);`Grep "releaseChart\(" src/js` → 3處呼叫(`createChart`、`rebuild`、`clear`)
+- `Grep "requestAnimationFrame|cancelAnimationFrame" src/js` → 各1處
+**測試**:`test/unit-genComponent-updateMode.test.mjs`之〈尺寸同步依執行當下之狀態〉〈建圖、更新、銷毀中途拋錯或組件已銷毀〉兩組、`test/e2e-rebuild-resource.test.mjs`(排定後改`reflow`、排定後隱藏、逐幀更新仍跟隨、load內銷毀、銷毀拋錯、更新與重建拋錯)
+
+## R08 無效之options、chart與寬高
+
+**規則**(依跨套件規格〈輸入參數之檢測機制〉:給了而無效者視同未給):
+1. `cloneOptNoReflow`:`options`非物件者視為`{}`,`options.chart`非物件者視為未給(不展開字串或陣列),皆不拋錯;Vue之型別警告照常輸出.
+2. `getChartOptInfo`之`fixedWidth`、`fixedHeight`與Highcharts之`getChartSize`(`highstock.src.js:36204-36227`)採用判準相同:寬為truthy、高經`parseFloat`後非0且非NaN者才視為固定;`null`、空字串、`NaN`、0與無法解析之高度字串隨容器變化.`heightByWidth`另須以`%`結尾.
+3. 界限:負數、`Infinity`等Highcharts照樣採用之值不另攔截,繪製結果同直接使用Highcharts.
+**盤點指令**:`Grep "chart\.(width|height|reflow)" src/js` → 程式碼列僅`getChartOptInfo.mjs`(其餘為註解);`Grep "isobj" src/js` → 僅`cloneOptNoReflow.mjs`
+**測試**:`test/unit-genComponent.test.mjs`、`test/e2e-rebuild-resource.test.mjs`(非物件設定、無效寬高與有效寬高之對照)
+
+## R09 Highcharts初始化
+
+**規則**:`iniHighcharts`為唯一初始化處,兩元件共用同一Highcharts.
+1. 載入時無`window.document`者,`highcharts`匯出工廠函數而非Highcharts物件:原樣回傳而不拋錯,`genComponent`得最小組件(空`<div>`,宣告`options`、`updateMode`兩prop使其不被輸出為屬性).
+2. `inited`於全部步驟完成後才設為true:中途拋錯者下次呼叫重新初始化,不回傳未完成之物件.
+3. 擴充標記以`iniMarkers(Highcharts)`註冊至傳入者;`window.Highcharts`仍須掛載,供w-highcharts之`getFontfamily`、`setFontfamily`取用.
+**盤點指令**:`Grep "iniHighcharts\(" src/` → 定義1處、兩元件各呼叫1處;`Grep "inited" src/js/iniHighcharts.mjs` → `inited = true`為函數內最後一個設定
+**測試**:`test/unit-iniHighcharts.test.mjs`(各案以獨立node行程執行:highcharts於載入當下決定匯出何者)
+
 ## 改動範圍 → 測試檔 對照
 
 | 改動 | 必跑 |
@@ -85,7 +122,7 @@
 | `src/js/genComponent.mjs`、`getUpdateMode.mjs`、`trackResizeObserver.mjs`、`src/components/*.vue` | 全部(`npm test`,約2分鐘級) |
 | `getContainerSize`、`getChartOptInfo`、`cloneOptNoReflow` | `unit-genComponent`、`unit-genComponent-updateMode`、`e2e-rebuild-resource` |
 | `genComponent.mjs`對w-component-vue之`isPropUnchanged`之匯入與watcher判斷(升級w-component-vue時亦同) | `unit-genComponent-updateMode`(接線2案)、`e2e-rebuild-resource` |
-| `iniHighcharts.mjs`、`highcharts`/`w-highcharts`版本升級 | 全部,尤其`e2e-update-mode`〈已知差異屬實〉組與`e2e-update-vs-fresh` |
+| `iniHighcharts.mjs`、`highcharts`/`w-highcharts`版本升級 | 全部,尤其`unit-iniHighcharts`、`e2e-update-mode`〈已知差異屬實〉組與`e2e-update-vs-fresh` |
 | `test/host/*`、`test/tools/*` | 全部 |
 
 ## e2e映射(依role-coder-for-test-e2e範本精簡)

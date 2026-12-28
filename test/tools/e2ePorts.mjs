@@ -1,4 +1,4 @@
-//e2ePorts: e2e測試站port之單一定義與保留, e2e-setup.mjs與unit-e2ePortReserve.test.mjs皆自此匯入(規格: C:\opensrcOper\dspec\e2e埠與多套件同跑.md E1~E6)
+//e2ePorts: e2e測試站port之單一定義與保留, e2e-setup.mjs與unit-e2ePortReserve.test.mjs皆自此匯入(規格: 跨套件規格〈e2e埠與多套件同跑〉E1~E6)
 //- 本專案每個流程(測試檔)各有一個行程內靜態站, 彼此獨立, 故每流程各自取獨立保留(applyEnv:false, w-package-tools-e2e README §2.12):
 //  沒有占用時即基準埠(位移0), 與導入前相同; 被占用時自動換埠並印出實際埠, 絕不殺占用者(E4); 偵測與綁定之間被搶走(EADDRINUSE)則重選(E5)
 //- 本專案無行程可下殺: 靜態站與 mocha 同行程, 無逐檔 runner, 無依埠/名稱/命令列下殺之站點(unit-e2ePortReserve 以掃描守護)
@@ -16,7 +16,7 @@ let FLOW_PORTS = {
 
 
 //OTHER_TEST_PORTS, 本專案其他測試寫死且實際監聽之port(須與流程位移後之實際埠錯開, 供reserveE2ePorts之avoid)
-//實查(Grep "listen\(|createServer|127\.0\.0\.1:|localhost:" test/): 除e2e-setup.mjs之靜態站外, unit-*與all測試無任何監聽, 故為空; 日後新增寫死port之測試須列入(unit-e2ePortReserve PR-013守護)
+//實查(Grep "listen\(|createServer|127\.0\.0\.1:|localhost:" test/): 除e2e-setup.mjs之靜態站外, unit-*無任何監聽, 故為空; 日後新增寫死port之測試須列入(unit-e2ePortReserve PR-013守護)
 let OTHER_TEST_PORTS = []
 
 

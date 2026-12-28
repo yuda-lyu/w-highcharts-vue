@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-WHighchartsVue.html">WHighchartsVue</a></li><li><a href="module-WHighstockVue.html">WHighstockVue</a></li></ul><h3>Global</h3><ul><li><a href="global.html#cloneOptNoReflow">cloneOptNoReflow</a></li><li><a href="global.html#genComponent">genComponent</a></li><li><a href="global.html#getChartOptInfo">getChartOptInfo</a></li><li><a href="global.html#getContainerSize">getContainerSize</a></li><li><a href="global.html#getUpdateMode">getUpdateMode</a></li><li><a href="global.html#iniHighcharts">iniHighcharts</a></li><li><a href="global.html#trackResizeObserver">trackResizeObserver</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-WHighchartsVue.html">WHighchartsVue</a></li><li><a href="module-WHighstockVue.html">WHighstockVue</a></li></ul><h3>Global</h3><ul><li><a href="global.html#cloneOptNoReflow">cloneOptNoReflow</a></li><li><a href="global.html#discardHalfChart">discardHalfChart</a></li><li><a href="global.html#genComponent">genComponent</a></li><li><a href="global.html#getBuiltChart">getBuiltChart</a></li><li><a href="global.html#getChartOptInfo">getChartOptInfo</a></li><li><a href="global.html#getContainerSize">getContainerSize</a></li><li><a href="global.html#getUpdateMode">getUpdateMode</a></li><li><a href="global.html#iniHighcharts">iniHighcharts</a></li><li><a href="global.html#trackResizeObserver">trackResizeObserver</a></li></ul>
     
 </nav>
 
@@ -142,13 +142,14 @@
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>深層複製Highcharts設定物件並關閉其內建reflow</p>
 <p>傳入Highcharts者須為複本, 避免Vue響應式物件與Highcharts內部共用參照; 函數(例如formatter、events)保留原參照
-容器尺寸同步改由組件以w-component-vue之v-domresize(wsemi domDetect)處理, 故關閉Highcharts內建reflow(其以ResizeObserver觸發並防抖100ms)</p></li></ul></dd>
+容器尺寸同步改由組件以w-component-vue之v-domresize(wsemi domDetect)處理, 故關閉Highcharts內建reflow(其以ResizeObserver觸發並防抖100ms)
+非物件之options視為未給而用{}, 非物件之options.chart視為未給, 皆不報錯(字串、數字、布林值、陣列等)</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="cloneOptNoReflow.mjs.html">cloneOptNoReflow.mjs</a>, <a href="cloneOptNoReflow.mjs.html#line22">line 22</a>
+        <a href="cloneOptNoReflow.mjs.html">cloneOptNoReflow.mjs</a>, <a href="cloneOptNoReflow.mjs.html#line24">line 24</a>
     </li></ul></dd>
     
 
@@ -320,6 +321,165 @@ console.log(o.chart)
 
     
 
+    <h4 class="name" id="discardHalfChart"><span class="type-signature"></span>discardHalfChart<span class="signature">(Highcharts, chart)</span><span class="type-signature"></span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>銷毀只建到一半之圖表(內部使用), 銷毀拋錯時逕自Highcharts.charts移除, 皆不往外拋(建構函數之錯誤才是使用端須知者)</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line46">line 46</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>Highcharts</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入Highcharts物件</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>chart</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入圖表物件</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="genComponent"><span class="type-signature"></span>genComponent<span class="signature">(name, Highcharts)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -334,7 +494,8 @@ console.log(o.chart)
 <p>options變更時之更新方式由prop updateMode決定：
 'rebuild'(預設)：options變更即銷毀並重建整張圖(同vue-highcharts與本套件1.0.18之行為)，同一份設定恆畫出同一張圖，不受先前設定與使用者操作影響；縮放、導覽列範圍、圖例顯隱、點選取、tooltip等互動狀態隨之重置；
 'update'：以chart.update(options, true, true)就地更新，保留縮放、導覽列範圍、圖例隱藏，但Highcharts之update與新建並不等價，結果可能與新建不同(見下列〈chart.update之已知狀況與問題〉)，不保證等同重建；
-兩種模式皆為：內容相同之新物件(例如模板物件字面值於每次重繪產生者)不視為變更；掛載時建立圖表，銷毀時destroy</p>
+兩種模式皆為：內容相同之新物件(例如模板物件字面值於每次重繪產生者)不視為變更，內容以isPropUnchanged(lodash之isEqual)比較，故函數依參照比較(每次重繪皆新建之函數視為變更)，顯式undefined之鍵與省略該鍵視為不同；
+掛載時建立圖表，銷毀時destroy</p>
 <p>為何預設重建(1.0.23~1.0.29曾改為預設就地更新，其後恢復)：
 就地更新使「同一份設定畫出之圖」隨圖先前之設定與操作而異，下游e2e標準圖與規格(同設定同圖)因此失效(Gitea #33)；其中一類差異(下列第2點)出自Highcharts自身，無任何選項層之補丁能消除，只有重建能與新建等同；
 重建亦不慢於就地更新(實測5系列×2000點，Highcharts每次約26ms對45ms)；就地更新所保留之互動狀態僅縮放、導覽列範圍、圖例隱藏三類，點選取與tooltip懸停反正不保留；
@@ -359,15 +520,16 @@ console.log(o.chart)
 </ol>
 <p>ResizeObserver：Highcharts每建一圖(onload的Chart.setReflow，:36551-36559、:37262)即無條件以全域ResizeObserver新增一個偵測容器之偵測器，無解除機制，不論chart.reflow是否為false；
 其回呼閉包持有圖物件，反覆重建時已destroy之圖殼物件隨次數累積(實測重建30次後存活Chart物件32個)；本組件以trackResizeObserver於建圖期間捕捉該偵測器，於下次重建前與組件銷毀時disconnect，存活圖物件不隨重建次數增長(捕捉後為2個)；
+只捕捉觀察本圖容器者，使用端於建圖期間之回呼(例如chart.events.load)內另建而觀察其他元素之偵測器不受影響；
 本組件恆給chart.reflow為false並自行以v-domresize同步尺寸，故該偵測器之回呼本來就什麼都不做，disconnect不影響行為</p>
 <p>容器尺寸同步：以w-component-vue之v-domresize(wsemi domDetect，ResizeObserver，並處理元素消失與重建)偵測，以與Highcharts相同之方式量測容器並與圖表目前尺寸比較，不一致時於繪製前同步圖表尺寸，取代Highcharts內建reflow(防抖100ms，連續拖拉時不跟隨)；
-容器隱藏(寬或高為0)或尺寸與圖表一致時不重繪，options.chart.reflow給false則不同步，options.chart.width、height有給者該維度固定</p></li></ul></dd>
+容器隱藏(寬或高為0)或尺寸與圖表一致時不重繪，options.chart.reflow給false則不同步，options.chart.width、height有給且為Highcharts採用之值者該維度固定(見getChartOptInfo)</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line60">line 60</a>
+        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line101">line 101</a>
     </li></ul></dd>
     
 
@@ -533,6 +695,213 @@ console.log(o.chart)
 
     
 
+    <h4 class="name" id="getBuiltChart"><span class="type-signature"></span>getBuiltChart<span class="signature">(Highcharts, n, el)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>取得本次建圖已登記於容器之圖表(內部使用)</p>
+<p>Highcharts於繪製前即把圖表登記於Highcharts.charts, 故建構函數拋錯時仍可由此取回; 只看登記位置在n以後者, 不取到同容器先前遺留之圖表</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line29">line 29</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>Highcharts</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入Highcharts物件</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>n</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Integer</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入建圖前Highcharts.charts之長度整數</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>el</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">HTMLElement</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入圖表容器元素</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳圖表物件，若無則回傳null</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="getChartOptInfo"><span class="type-signature"></span>getChartOptInfo<span class="signature">(options<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -545,14 +914,15 @@ console.log(o.chart)
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>由Highcharts設定物件取得尺寸同步所需資訊</p>
 <p>reflow: options.chart.reflow給false時為false(使用者不要隨容器同步尺寸)，否則為true
-fixedWidth/fixedHeight: options.chart.width/height有給(非null、非undefined)時為true，Highcharts此時不使用容器該維度之尺寸
-heightByWidth: options.chart.height為百分比字串(例如'60%')時為true，高度隨寬度變化</p></li></ul></dd>
+fixedWidth/fixedHeight: Highcharts採用options.chart.width/height而不使用容器該維度之尺寸時為true；判準與Highcharts之Chart.getChartSize(highstock.src.js:36204-36227)相同，
+故其不採用之值(null、undefined、空字串、NaN、0，以及無法解析為數值之高度字串如'abc%')皆為false，該維度隨容器變化
+heightByWidth: options.chart.height為Highcharts採用之百分比字串(例如'60%')時為true，高度隨寬度變化</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="getChartOptInfo.mjs.html">getChartOptInfo.mjs</a>, <a href="getChartOptInfo.mjs.html#line20">line 20</a>
+        <a href="getChartOptInfo.mjs.html">getChartOptInfo.mjs</a>, <a href="getChartOptInfo.mjs.html#line24">line 24</a>
     </li></ul></dd>
     
 
@@ -600,7 +970,10 @@ heightByWidth: options.chart.height為百分比字串(例如'60%')時為true，�
     <h5 class="h5-examples">Example</h5>
     
     <pre class="prettyprint"><code>console.log(getChartOptInfo({ chart: { height: '60%' } }))
-// => { reflow: true, fixedWidth: false, fixedHeight: true, heightByWidth: true }</code></pre>
+// => { reflow: true, fixedWidth: false, fixedHeight: true, heightByWidth: true }
+
+console.log(getChartOptInfo({ chart: { width: '', height: NaN } }))
+// => { reflow: true, fixedWidth: false, fixedHeight: false, heightByWidth: false }</code></pre>
 
 
 
@@ -1051,13 +1424,14 @@ heightByWidth: options.chart.height為百分比字串(例如'60%')時為true，�
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>初始化Highcharts, 掛載各擴充模組, 並註冊w-highcharts之擴充標記與預設設定
-因WHighchartsVue與WHighstockVue皆須使用, 且共用同一Highcharts實體, 故僅首次呼叫時進行初始化</p></li></ul></dd>
+因WHighchartsVue與WHighstockVue皆須使用, 且共用同一Highcharts實體, 故僅首次呼叫時進行初始化; 初始化中途拋錯者不算完成, 下次呼叫重新初始化</p>
+<p>載入時無window.document之環境(例如伺服器端), highcharts匯出者為工廠函數而非Highcharts物件, 無從初始化, 故原樣回傳而不拋錯, 由genComponent回傳最小組件</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="iniHighcharts.mjs.html">iniHighcharts.mjs</a>, <a href="iniHighcharts.mjs.html#line21">line 21</a>
+        <a href="iniHighcharts.mjs.html">iniHighcharts.mjs</a>, <a href="iniHighcharts.mjs.html#line23">line 23</a>
     </li></ul></dd>
     
 
@@ -1122,7 +1496,7 @@ heightByWidth: options.chart.height為百分比字串(例如'60%')時為true，�
 
         
 <div class="param-desc">
-    <p>回傳Highcharts全域物件</p>
+    <p>回傳Highcharts全域物件，無window.document之環境為highcharts之工廠函數</p>
 </div>
 
 
@@ -1149,7 +1523,7 @@ heightByWidth: options.chart.height為百分比字串(例如'60%')時為true，�
 
     
 
-    <h4 class="name" id="trackResizeObserver"><span class="type-signature"></span>trackResizeObserver<span class="signature">(fn, list)</span><span class="type-signature"> &rarr; {*}</span></h4>
+    <h4 class="name" id="trackResizeObserver"><span class="type-signature"></span>trackResizeObserver<span class="signature">(fn, list, el)</span><span class="type-signature"> &rarr; {*}</span></h4>
 
     
 
@@ -1159,18 +1533,20 @@ heightByWidth: options.chart.height為百分比字串(例如'60%')時為true，�
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>執行fn期間收集其中建立之ResizeObserver實例，內部使用</p>
+    <dd class="tag-description"><ul class="dummy"><li><p>執行fn期間收集其中對el開始觀察之ResizeObserver實例，內部使用</p>
 <p>Highcharts(11.4.8)每建一圖，onload時由Chart.setReflow無條件以全域ResizeObserver建立一個監聽容器之偵測器，且無任何解除機制(highstock.src.js:36551-36559、呼叫處:37262)，
 不論chart.reflow是否為false(本套件恆給false，該偵測器之回呼因此什麼都不做，純屬累積)；
 其回呼閉包持有該圖物件，故反覆重建時，已destroy之圖殼物件(Chart)隨次數累積無法回收(實測重建30次後存活Chart物件32個，捕捉並disconnect後為2個)；
-本函數於fn期間暫以包裝建構函數取代window.ResizeObserver記下所建立之實例，結束(含拋錯)即還原，呼叫端於圖表銷毀時對所收集之實例disconnect；
+本函數於fn期間暫時包裝ResizeObserver.prototype.observe，記下觀察對象為el之實例，結束(含拋錯)即還原，呼叫端於圖表銷毀時對所收集之實例disconnect；
+只收集觀察el者：fn期間會同步執行使用端之回呼(例如chart.events.load)，使用端於其中另建而觀察其他元素之偵測器不屬本圖表，不得收集，否則重建時即被誤解除；
+不替換window.ResizeObserver本身，使用端回呼內若有函式庫存下該建構函數，存下者即為原生
 無ResizeObserver(例如伺服器端或舊瀏覽器)時直接執行fn，Highcharts改以window resize事件並於destroy時解除，無需處理</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="trackResizeObserver.mjs.html">trackResizeObserver.mjs</a>, <a href="trackResizeObserver.mjs.html#line14">line 14</a>
+        <a href="trackResizeObserver.mjs.html">trackResizeObserver.mjs</a>, <a href="trackResizeObserver.mjs.html#line17">line 17</a>
     </li></ul></dd>
     
 
@@ -1283,7 +1659,31 @@ heightByWidth: options.chart.height為百分比字串(例如'60%')時為true，�
 
             
 
-            <td class="description last"><p>輸入收集用陣列，建立之ResizeObserver實例會被push進去</p></td>
+            <td class="description last"><p>輸入收集用陣列，觀察el之ResizeObserver實例會被push進去</p></td>
+        </tr>
+
+    
+
+        <tr>
+            
+                <td class="name"><code>el</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">HTMLElement</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入圖表容器元素</p></td>
         </tr>
 
     
@@ -1351,7 +1751,7 @@ heightByWidth: options.chart.height為百分比字串(例如'60%')時為true，�
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 13:33:54 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 20:03:58 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

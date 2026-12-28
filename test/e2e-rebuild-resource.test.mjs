@@ -2,6 +2,7 @@
 //- Highcharts每建一圖即無條件新增一個不解除之ResizeObserver(highstock.src.js:36551-36559、呼叫處:37262), 回呼閉包持有已destroy之圖殼物件; 重建N次後存活之ResizeObserver與Highcharts.Chart物件不得隨N增長, 銷毀組件後皆解除
 //- 重建不改變外觀與尺寸行為: 容器尺寸同步(v-domresize)、百分比高度、固定寬度、chart.reflow為false; 自動高度容器於圖已捲出可視區時重建不使捲動位置與容器高度改變
 //- 建圖失敗(設定無效)後下一次設定變更可恢復; 含非同步載入圖片之圖亦不累積
+//- 建圖、更新、銷毀中途拋錯, 使用端於回呼內銷毀組件或另建偵測器, 尺寸同步排定後設定改變或容器隱藏, 以及無效之設定與寬高
 //計數: 於頁面載入前包裝window.ResizeObserver(建立數、disconnect數), 存活Chart物件數以CDP Runtime.queryObjects(Highcharts.Chart.prototype)於強制垃圾回收後計得
 //父層改變options prop屬setup; 容器尺寸改變以改容器style模擬(使用者拖拉視窗/版面之結果)
 import assert from 'assert'
@@ -141,6 +142,7 @@ describe('e2e-rebuild-resource：重建不累積資源且不改變外觀與尺�
             let host = document.createElement('div')
             let el = D.mkDiv()
             el.appendChild(host)
+            let ro0 = window.__ro.created - window.__ro.disconnected
             let vm = new window.Vue({ el: host, data: { opts: mk(0) }, render: function(h) { return h('w-highcharts-vue', { props: { options: this.opts } }) } })
             let hasLoadedAtMount = D.findChart(vm).hasLoaded //掛載同步後即讀: 含圖片時尚未onload(Highcharts於onload才設為true, 之前為undefined)
             await D.sleep(300)
@@ -152,11 +154,12 @@ describe('e2e-rebuild-resource：重建不累積資源且不改變外觀與尺�
             let aliveEnd = window.__ro.created - window.__ro.disconnected
             vm.$destroy()
             await D.sleep(50)
-            return { hasLoadedAtMount, aliveMounted, aliveEnd, aliveDestroyed: window.__ro.created - window.__ro.disconnected }
+            return { ro0, hasLoadedAtMount, aliveMounted, aliveEnd, aliveDestroyed: window.__ro.created - window.__ro.disconnected }
         })
         assert.ok(!r.hasLoadedAtMount, '前提: 含圖片之圖掛載當下尚未載入完成(非同步onload分支)')
         assert.strictEqual(r.aliveEnd, r.aliveMounted)
-        assert.ok(r.aliveDestroyed <= r.aliveMounted - 2, `銷毀後存活${r.aliveDestroyed}個, 掛載時${r.aliveMounted}個`)
+        assert.ok(r.aliveMounted > r.ro0, '前提: 掛載後有存活之ResizeObserver')
+        assert.strictEqual(r.aliveDestroyed, r.ro0, `銷毀後仍存活${r.aliveDestroyed - r.ro0}個ResizeObserver`)
         assert.deepStrictEqual(logs, [])
         await context.close()
     })
@@ -301,6 +304,411 @@ describe('e2e-rebuild-resource：重建不累積資源且不改變外觀與尺�
             let m = await page.evaluate(() => ({ y: window.scrollY, h: document.getElementById('box').offsetHeight }))
             assert.deepStrictEqual(m, m0, `第${i + 1}次重建後`)
         }
+        assert.deepStrictEqual(logs, [])
+        await context.close()
+    })
+
+    //以下為中途拋錯、使用端回呼、排定後狀態改變與無效輸入
+
+    //pageLib, 頁面內輔助(window.T): mount掛載元件於指定尺寸之容器並回傳box、vm(父層)、inner(繪圖組件); base產生設定; alive為存活之ResizeObserver數; nCharts為Highcharts.charts內之圖數; errs為Vue接住之錯誤
+    //afterSizeEvent, 於容器下一次尺寸改變之回報當下(元件之偵測器回呼之後、下一幀之前)執行fn一次: 偵測器依建立先後回報, 本偵測器建立於元件掛載之後; 首次回報為開始觀察時之初值故略過
+    let pageLib = () => {
+        let D = window.HCT
+        let errs = []
+        window.Vue.config.errorHandler = (err) => errs.push(String(err && err.message))
+        window.T = {
+            errs,
+            sleep: D.sleep,
+            frame: () => new Promise((resolve) => requestAnimationFrame(resolve)),
+            alive: () => window.__ro.created - window.__ro.disconnected,
+            nCharts: () => window.Highcharts.charts.filter(Boolean).length,
+            nSvg: (box) => box.querySelectorAll('svg').length,
+            base: (chart, more) => ({ title: { text: null }, credits: { enabled: false }, chart: { animation: false, ...chart }, series: [{ data: [1, 3, 2, 4] }], ...more }),
+            mount: async (opts, { width = 600, height = null, mode } = {}) => {
+                let box = document.createElement('div')
+                box.style.width = width + 'px'
+                if (height) {
+                    box.style.height = height + 'px'
+                }
+                document.body.appendChild(box)
+                let host = document.createElement('div')
+                box.appendChild(host)
+                let vm = new window.Vue({
+                    el: host,
+                    data: { opts, mode },
+                    render: function(h) {
+                        return h('w-highcharts-vue', { props: { options: this.opts, updateMode: this.mode }, style: height ? { height: '100%' } : {} })
+                    },
+                })
+                await D.sleep(150)
+                return { box, vm, inner: vm.$children[0].$refs.$self }
+            },
+            afterSizeEvent: (el, fn) => {
+                let n = 0
+                let ro = new ResizeObserver(() => {
+                    n++
+                    if (n === 2) {
+                        ro.disconnect()
+                        fn()
+                    }
+                })
+                ro.observe(el)
+            },
+        }
+    }
+    let openT = async () => {
+        let c = await flow.openCase(browser, { init: roInit })
+        await c.page.evaluate(pageLib)
+        return c
+    }
+
+    it('百分比高度之尺寸同步排定於下一幀後, 就地更新將chart.reflow改為false: 圖表尺寸維持不變', async function() {
+        let { page, context, logs } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let m = await T.mount(T.base({ height: '60%' }), { mode: 'update' })
+            let scheduled = null
+            T.afterSizeEvent(m.box, () => {
+                scheduled = !!m.inner.sizeFrame
+                m.vm.opts = T.base({ height: '60%', reflow: false })
+            })
+            await T.frame()
+            await T.frame()
+            m.box.style.width = '500px'
+            await T.sleep(300) //負向觀察窗
+            return { scheduled, w: m.inner.chart.chartWidth, h: m.inner.chart.chartHeight }
+        })
+        assert.strictEqual(r.scheduled, true, '前提: 尺寸改變時已排定下一幀同步')
+        assert.deepStrictEqual([r.w, r.h], [600, 360])
+        assert.deepStrictEqual(logs, [])
+        await context.close()
+    })
+
+    it('百分比高度之尺寸同步排定於下一幀後容器隱藏: 不以隱藏之容器重繪, 恢復顯示後跟隨容器', async function() {
+        let { page, context, logs } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let m = await T.mount(T.base({ height: '60%' }), { width: 700 })
+            let scheduled = null
+            T.afterSizeEvent(m.box, () => {
+                scheduled = !!m.inner.sizeFrame
+                m.box.style.display = 'none'
+            })
+            await T.frame()
+            await T.frame()
+            m.box.style.width = '500px'
+            await T.sleep(300) //負向觀察窗
+            let hidden = [m.inner.chart.chartWidth, m.inner.chart.chartHeight]
+            m.box.style.display = ''
+            await T.sleep(300)
+            return { scheduled, hidden, shown: [m.inner.chart.chartWidth, m.inner.chart.chartHeight] }
+        })
+        assert.strictEqual(r.scheduled, true, '前提: 尺寸改變時已排定下一幀同步')
+        assert.deepStrictEqual(r.hidden, [700, 420]) //隱藏期間維持原尺寸, 不為Highcharts之預設寬600
+        assert.deepStrictEqual(r.shown, [500, 300])
+        assert.deepStrictEqual(logs, [])
+        await context.close()
+    })
+
+    it('就地更新且逐幀更新options時, 百分比高度之圖仍跟隨容器寬度', async function() {
+        let { page, context, logs } = await openT()
+        await page.evaluate(async () => {
+            let T = window.T
+            let m = await T.mount(T.base({ height: '60%' }), { mode: 'update' })
+            window.__m = m
+            window.__n = 0
+            let loop = () => {
+                window.__n++
+                m.vm.opts = T.base({ height: '60%' }, { series: [{ data: [window.__n % 7, 3, 2, 4] }] })
+                window.__loop = requestAnimationFrame(loop)
+            }
+            requestAnimationFrame(loop)
+            await T.sleep(100)
+            m.box.style.width = '500px'
+        })
+        await pollUntil('逐幀更新期間圖寬跟隨容器500', async () => (await page.evaluate(() => window.__m.inner.chart.chartWidth)) === 500)
+        let r = await page.evaluate(() => {
+            cancelAnimationFrame(window.__loop)
+            return { h: window.__m.inner.chart.chartHeight, n: window.__n }
+        })
+        assert.strictEqual(r.h, 300)
+        assert.ok(r.n > 3, `前提: 期間持續更新(${r.n}次)`)
+        assert.deepStrictEqual(logs, [])
+        await context.close()
+    })
+
+    it('chart.events.load內同步銷毀組件: 新圖立即銷毀, 不留圖表與ResizeObserver', async function() {
+        let { page, context, logs } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let [ro0, c0] = [T.alive(), T.nCharts()]
+            let kill = null
+            let load = () => {
+                if (kill) {
+                    kill()
+                }
+            }
+            let m = await T.mount(T.base({ events: { load } }))
+            let mounted = { ro: T.alive() - ro0, charts: T.nCharts() - c0 }
+            kill = () => m.vm.$destroy()
+            m.vm.opts = T.base({ events: { load } }, { series: [{ data: [9, 8] }] })
+            await T.sleep(150)
+            return { mounted, destroyed: m.vm._isDestroyed, chart: !!m.inner.chart, ro: T.alive() - ro0, charts: T.nCharts() - c0, errs: T.errs }
+        })
+        assert.ok(r.mounted.ro > 0)
+        assert.strictEqual(r.mounted.charts, 1)
+        assert.deepStrictEqual({ destroyed: r.destroyed, chart: r.chart, ro: r.ro, charts: r.charts, errs: r.errs }, { destroyed: true, chart: false, ro: 0, charts: 0, errs: [] })
+        assert.deepStrictEqual(logs, [])
+        await context.close()
+    })
+
+    it('舊圖銷毀拋錯(使用端已自行destroy圖表, 或chart.events.destroy拋錯)時, options變更仍以新設定建圖, 其後變更正常', async function() {
+        let { page, context } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let out = {}
+            let bad = () => {
+                throw new Error('destroy handler fail')
+            }
+            for (let k of ['自行destroy', '回呼拋錯']) {
+                T.errs.length = 0
+                let m = await T.mount(T.base(k === '回呼拋錯' ? { events: { destroy: bad } } : {}))
+                if (k === '自行destroy') {
+                    m.inner.chart.destroy()
+                }
+                m.vm.opts = T.base({}, { series: [{ data: [9, 8, 7] }] })
+                await T.sleep(100)
+                let points = [m.inner.chart ? m.inner.chart.series[0].points.length : null]
+                let nErr = T.errs.length
+                m.vm.opts = T.base({}, { series: [{ data: [9, 8, 7, 6, 5] }] })
+                await T.sleep(100)
+                points.push(m.inner.chart ? m.inner.chart.series[0].points.length : null)
+                m.box.style.width = '450px'
+                await T.sleep(300)
+                out[k] = { nErr, nErrEnd: T.errs.length, points, svg: T.nSvg(m.box), w: m.inner.chart ? m.inner.chart.chartWidth : null }
+            }
+            return out
+        })
+        let want = { nErr: 1, nErrEnd: 1, points: [3, 5], svg: 1, w: 450 } //第一次之錯誤照常拋出, 其後不再有錯誤
+        assert.deepStrictEqual(r, { '自行destroy': want, '回呼拋錯': want })
+        await context.close()
+    })
+
+    it('建圖失敗不留圖表於Highcharts.charts; 就地更新模式遇已被自行銷毀之圖表改為重建; chart.events.load拋錯時圖仍跟隨容器並隨組件釋放', async function() {
+        let { page, context } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let out = {}
+            let none = (i) => T.base({}, { series: [{ type: 'nonexistent-type', data: [i] }] })
+
+            //建圖失敗: 初建與連續三次重建皆失敗, 恢復後只有一張圖
+            let c0 = T.nCharts()
+            let m = await T.mount(none(0))
+            let fails = [T.nCharts() - c0]
+            for (let i = 1; i <= 3; i++) {
+                m.vm.opts = none(i)
+                await T.sleep(30)
+                fails.push(T.nCharts() - c0)
+            }
+            m.vm.opts = T.base({}, { series: [{ data: [1, 2, 3] }] })
+            await T.sleep(100)
+            out.half = { fails, ok: [T.nCharts() - c0, T.nSvg(m.box), m.inner.chart.series[0].points.length] }
+            m.vm.$destroy()
+            out.half.end = T.nCharts() - c0
+
+            //就地更新模式而圖表已被自行銷毀
+            c0 = T.nCharts()
+            m = await T.mount(T.base(), { mode: 'update' })
+            m.inner.chart.destroy()
+            m.vm.opts = T.base({}, { series: [{ data: [9, 8, 7] }] })
+            await T.sleep(100)
+            out.killed = [T.nCharts() - c0, T.nSvg(m.box), m.inner.chart.series ? m.inner.chart.series[0].points.length : null]
+            m.vm.$destroy()
+
+            //load回呼拋錯
+            c0 = T.nCharts()
+            let ro0 = T.alive()
+            T.errs.length = 0
+            let load = () => {
+                throw new Error('load fail')
+            }
+            m = await T.mount(T.base({ events: { load } }))
+            m.box.style.width = '450px'
+            await T.sleep(300)
+            out.load = { nErr: T.errs.length, w: m.inner.chart ? m.inner.chart.chartWidth : null }
+            m.vm.$destroy()
+            await T.sleep(100)
+            out.load.end = [T.nCharts() - c0, T.alive() - ro0]
+            return out
+        })
+        assert.deepStrictEqual(r, {
+            half: { fails: [0, 0, 0, 0], ok: [1, 1, 3], end: 0 },
+            killed: [1, 1, 3],
+            load: { nErr: 1, w: 450, end: [0, 0] },
+        })
+        await context.close()
+    })
+
+    it('chart.events.load內使用端另建之ResizeObserver: 圖表重建與銷毀後仍有效', async function() {
+        let { page, context, logs } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let other = document.createElement('div')
+            other.style.cssText = 'width:100px;height:20px;'
+            document.body.appendChild(other)
+            let n = 0
+            let ro = null
+            let load = () => {
+                if (!ro) {
+                    ro = new ResizeObserver(() => {
+                        n++
+                    })
+                    ro.observe(other)
+                }
+            }
+            let ns = []
+            let resize = async (w) => {
+                let n0 = n
+                other.style.width = w + 'px'
+                await T.sleep(100)
+                ns.push(n - n0)
+            }
+            let m = await T.mount(T.base({ events: { load } }))
+            await resize(110)
+            m.vm.opts = T.base({ events: { load } }, { series: [{ data: [5, 6] }] })
+            await T.sleep(100)
+            await resize(120)
+            m.vm.$destroy()
+            await T.sleep(50)
+            await resize(130)
+            return ns
+        })
+        assert.deepStrictEqual(r, [1, 1, 1]) //重建前、重建後、銷毀後各收到一次
+        assert.deepStrictEqual(logs, [])
+        await context.close()
+    })
+
+    it('更新或重建拋錯且新設定之chart.reflow為false: 不再跟隨容器, 亦不留偵測容器尺寸之ResizeObserver', async function() {
+        let { page, context } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let out = {}
+            for (let mode of ['update', 'rebuild']) {
+                T.errs.length = 0
+                let ro0 = T.alive()
+                let m = await T.mount(T.base({}), { mode })
+                m.vm.opts = T.base({ reflow: false }, { series: [{ type: 'nonexistent-type', data: [1, 2] }] })
+                await T.sleep(100)
+                let ro = T.alive() - ro0
+                m.box.style.width = '500px'
+                await T.sleep(300) //負向觀察窗
+                out[mode] = { nErr: T.errs.length, chart: !!m.inner.chart, w: m.inner.chart ? m.inner.chart.chartWidth : null, ro }
+                m.vm.$destroy()
+            }
+            return out
+        })
+        assert.deepStrictEqual(r, {
+            update: { nErr: 1, chart: true, w: 600, ro: 1 }, //就地更新拋錯時舊圖仍在, 僅存Highcharts自建之偵測器
+            rebuild: { nErr: 1, chart: false, w: null, ro: 0 },
+        })
+        await context.close()
+    })
+
+    it('options是否變更之判定: 內容相同之新物件與相同之函數參照不重建; 新建之函數、顯式undefined與省略之鍵視為不同而重建', async function() {
+        let { page, context, logs } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let fmt = () => 'x'
+            let pairs = {
+                內容相同: [() => T.base({}), () => T.base({})],
+                相同函數參照: [() => T.base({}, { tooltip: { formatter: fmt } }), () => T.base({}, { tooltip: { formatter: fmt } })],
+                新建之函數: [() => T.base({}, { tooltip: { formatter: () => 'x' } }), () => T.base({}, { tooltip: { formatter: () => 'x' } })],
+                顯式undefined: [() => T.base({}, { yAxis: {} }), () => T.base({}, { yAxis: { max: undefined } })],
+            }
+            let out = {}
+            for (let k of Object.keys(pairs)) {
+                let m = await T.mount(pairs[k][0]())
+                let c = m.inner.chart
+                m.vm.opts = pairs[k][1]()
+                await T.sleep(50)
+                out[k] = m.inner.chart !== c
+            }
+            return out
+        })
+        assert.deepStrictEqual(r, { 內容相同: false, 相同函數參照: false, 新建之函數: true, 顯式undefined: true })
+        assert.deepStrictEqual(logs, [])
+        await context.close()
+    })
+
+    it('options或其chart非物件時視為未給: 照常建圖而不拋錯, chart不含數字索引鍵', async function() {
+        let { page, context } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let out = []
+            for (let v of ['abc', 1, true, [1, 2], { chart: 'ab', series: [{ data: [1, 2] }] }, { chart: [1, 2], series: [{ data: [1, 2] }] }]) {
+                T.errs.length = 0
+                let m = await T.mount(T.base({}))
+                m.vm.opts = v
+                await T.sleep(50)
+                out.push({ nErr: T.errs.length, svg: T.nSvg(m.box), keys: m.inner.chart ? Object.keys(m.inner.chart.userOptions.chart) : null })
+            }
+            return out
+        })
+        assert.deepStrictEqual(r, r.map(() => ({ nErr: 0, svg: 1, keys: ['reflow'] })))
+        assert.strictEqual(r.length, 6)
+        await context.close()
+    })
+
+    it('chart.width、height為Highcharts不採用之值(空字串、NaN、0、無法解析之高度字串)時跟隨容器, 有效值照常固定或依比例', async function() {
+        let { page, context, logs } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let cs = {
+                'null': { width: null, height: null },
+                '空字串': { width: '', height: '' },
+                'NaN': { width: NaN, height: NaN },
+                '0': { width: 0, height: 0 },
+                'abc%': { height: 'abc%' },
+                '空白%': { height: '   %' },
+                '0%': { height: '0%' },
+                '300x200': { width: 300, height: 200 },
+                '字串200px': { height: '200px' },
+                '60%': { height: '60%' },
+            }
+            let ms = {}
+            for (let k of Object.keys(cs)) {
+                ms[k] = await T.mount(T.base(cs[k]), { width: 600, height: 350 })
+            }
+            let size = (m) => m.inner.chart.chartWidth + 'x' + m.inner.chart.chartHeight
+            let out = {}
+            for (let k of Object.keys(ms)) {
+                out[k] = [size(ms[k])]
+                ms[k].box.style.height = '250px' //先只改高度: 寬度未變時亦須跟隨
+            }
+            await T.sleep(300)
+            for (let k of Object.keys(ms)) {
+                out[k].push(size(ms[k]))
+                ms[k].box.style.width = '500px'
+            }
+            await T.sleep(300)
+            for (let k of Object.keys(ms)) {
+                out[k].push(size(ms[k]))
+            }
+            return out
+        })
+        let follow = ['600x350', '600x250', '500x250']
+        assert.deepStrictEqual(r, {
+            'null': follow,
+            '空字串': follow,
+            'NaN': follow,
+            '0': follow,
+            'abc%': follow,
+            '空白%': follow,
+            '0%': follow,
+            '300x200': ['300x200', '300x200', '300x200'],
+            '字串200px': ['600x200', '600x200', '500x200'],
+            '60%': ['600x360', '600x360', '500x300'],
+        })
         assert.deepStrictEqual(logs, [])
         await context.close()
     })

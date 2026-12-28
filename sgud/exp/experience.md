@@ -52,3 +52,12 @@
 - 函數本身之單元案已搬至 w-component-vue,本套件**只守接線**。原本接線只有一側(內容相同之新物件不更新),「同一參照之物件內部異動(push 資料點)→ 會更新」在本套件完全沒有接線案(只有函數本身之單元案),此次補上;兩案各守 watcher 判斷之一側,變異可驗:判斷恆回 true(`if (true || …)`)→ 11 案紅(含新案;所有走重建/更新之案皆紅);判斷拿掉(恆 false)→ 只有「內容相同之新物件」1 案紅,新案仍綠。兩案缺一則另一側之變異存活。
 - 新接線案要有鑑別力:異動(`push(3)`)發生在**建圖之後**,斷言新圖(或 `chart.update` 之引數)為異動後之內容 `[1, 2, 3]`;建圖用 `cloneOptNoReflow` 之複本,故若 watcher 誤略過或誤用舊內容,斷言會紅。
 - 已知限制(共用模組,維持現狀):頂層為陣列之值於同一參照時回 true;`options` 型別為 Object,不受影響。
+
+## 五、hv1739(2026-12-28)外審發現修正之經驗
+
+- **「先取消舊排程」不一定對**:尺寸同步排定於下一幀後,若每次`options`更新即取消,逐幀更新(`updateMode:'update'`)時會無限順延——取消後`v-domresize`以新`refreshKey`重新比較再排定,又被下一次更新取消(真瀏覽器實測 2 秒內 128 次更新仍未同步;不取消者約 40 毫秒).改為執行當下重查狀態即可涵蓋,不需取消.
+- **`chart.update`拋錯時Highcharts已改了一半**:無效系列型別(error #17)拋出前,新設定之`chart`已併入`chart.options`,故元件之尺寸資訊應以新設定為準,「拋錯即還原舊資訊」反而與圖表不符.判斷這類「失敗後該留新值或舊值」須先讀實際`chart.options`,不憑直覺.
+- **容器標記會使銷毀失敗一直重演**:Highcharts 於容器記`data-highcharts-chart`,同容器建圖時先銷毀標記所指之舊圖;`chart.events.destroy`拋錯者因此每次建圖都再拋一次.只以try/finally接住第一次不夠,須一併移除標記.
+- **無`window.document`時`import 'highcharts'`得工廠函數**,不是`undefined`也不是Highcharts物件;`typeof window`檢查放在函數內不足以判斷(載入當下即已決定),改以`typeof Highcharts.chart`判定.Node 測初始化須以獨立行程加極簡假`window`(需`document.createElementNS`、`navigator`、`dispatchEvent`、`CustomEvent`),因同行程內其他測試可能已先載入.
+- **捕捉第三方所建之偵測器時,以觀察對象過濾**:替換全域建構函數會把同步回呼內使用端自建者一併收走;改包裝`prototype.observe`並比對目標元素,`window.ResizeObserver`全程為原生.還原須以原屬性描述還原(`defineProperty`),原無自有屬性者(子類別)則刪除.
+- **e2e 造「排定後、下一幀前」之時點**:於元件掛載之後另建一個觀察同容器之`ResizeObserver`,其回呼排在元件偵測器之後、下一幀之前執行,於其中改設定或隱藏容器即可穩定重現,不需計時.

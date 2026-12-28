@@ -16,7 +16,7 @@ let cmpHighstock = genComponent('Highstock', Highcharts)
 
 
 /**
- * @vue-prop {Object} [options={}] 輸入highstock設定物件，變更時依updateMode更新(預設重建整張圖，同一份設定恆畫出同一張圖，縮放、導覽列範圍、圖例顯隱等互動狀態隨之重置)，內容相同之新物件(例如模板物件字面值於每次重繪產生者)不視為變更；容器尺寸改變時自動同步圖表尺寸(容器隱藏時不同步)，options.chart.reflow給false則不同步，options.chart.width、height有給者該維度固定，預設{}
+ * @vue-prop {Object} [options={}] 輸入highstock設定物件，變更時依updateMode更新(預設重建整張圖，同一份設定恆畫出同一張圖，縮放、導覽列範圍、圖例顯隱等互動狀態隨之重置)，內容相同之新物件(例如模板物件字面值於每次重繪產生者)不視為變更，惟函數依參照比較(寫於模板內之函數每次重繪皆為新函數而視為變更，請置於methods或模組層並傳入同一參照)，顯式undefined之鍵與省略該鍵視為不同；容器尺寸改變時自動同步圖表尺寸(容器隱藏時不同步)，options.chart.reflow給false則不同步，options.chart.width、height有給者該維度固定(null、空字串、NaN、0與無法解析之高度字串為Highcharts不採用之值，視為未給而隨容器變化)，非物件視為未給，預設{}
  * @vue-prop {String} [updateMode='rebuild'] 輸入options變更時之更新方式，可為'rebuild'、'update'，非字串或未知字串視為未給而用預設，預設'rebuild'。
  * 'rebuild'：銷毀並重建整張圖，結果與以該設定直接新建者相同，不受先前設定與使用者操作影響，但縮放、導覽列範圍、圖例顯隱、點選取、tooltip等互動狀態重置，圖表實例(組件chart屬性)隨之更換，取用者須每次取最新。
  * 'update'：以chart.update就地更新(oneToOne)，保留縮放(含框選縮放)、導覽列範圍、圖例隱藏之系列，不保留點選取與tooltip懸停(tooltip殘留舊內容)；Highcharts之update與新建並不等價，'update'不保證等同重建，已知差異(Highcharts 11.4.8)如下，各附後果：

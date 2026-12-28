@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-WHighchartsVue.html">WHighchartsVue</a></li><li><a href="module-WHighstockVue.html">WHighstockVue</a></li></ul><h3>Global</h3><ul><li><a href="global.html#cloneOptNoReflow">cloneOptNoReflow</a></li><li><a href="global.html#genComponent">genComponent</a></li><li><a href="global.html#getChartOptInfo">getChartOptInfo</a></li><li><a href="global.html#getContainerSize">getContainerSize</a></li><li><a href="global.html#getUpdateMode">getUpdateMode</a></li><li><a href="global.html#iniHighcharts">iniHighcharts</a></li><li><a href="global.html#trackResizeObserver">trackResizeObserver</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-WHighchartsVue.html">WHighchartsVue</a></li><li><a href="module-WHighstockVue.html">WHighstockVue</a></li></ul><h3>Global</h3><ul><li><a href="global.html#cloneOptNoReflow">cloneOptNoReflow</a></li><li><a href="global.html#discardHalfChart">discardHalfChart</a></li><li><a href="global.html#genComponent">genComponent</a></li><li><a href="global.html#getBuiltChart">getBuiltChart</a></li><li><a href="global.html#getChartOptInfo">getChartOptInfo</a></li><li><a href="global.html#getContainerSize">getContainerSize</a></li><li><a href="global.html#getUpdateMode">getUpdateMode</a></li><li><a href="global.html#iniHighcharts">iniHighcharts</a></li><li><a href="global.html#trackResizeObserver">trackResizeObserver</a></li></ul>
     
 </nav>
 
@@ -64,12 +64,52 @@ let ctors = {
 
 
 /**
+ * 取得本次建圖已登記於容器之圖表(內部使用)
+ *
+ * Highcharts於繪製前即把圖表登記於Highcharts.charts, 故建構函數拋錯時仍可由此取回; 只看登記位置在n以後者, 不取到同容器先前遺留之圖表
+ *
+ * @param {Object} Highcharts 輸入Highcharts物件
+ * @param {Integer} n 輸入建圖前Highcharts.charts之長度整數
+ * @param {HTMLElement} el 輸入圖表容器元素
+ * @returns {Object} 回傳圖表物件，若無則回傳null
+ */
+function getBuiltChart(Highcharts, n, el) {
+    let charts = Highcharts.charts || []
+    for (let i = charts.length - 1; i >= n; i--) {
+        if (charts[i] &amp;&amp; charts[i].renderTo === el) {
+            return charts[i]
+        }
+    }
+    return null
+}
+
+
+/**
+ * 銷毀只建到一半之圖表(內部使用), 銷毀拋錯時逕自Highcharts.charts移除, 皆不往外拋(建構函數之錯誤才是使用端須知者)
+ *
+ * @param {Object} Highcharts 輸入Highcharts物件
+ * @param {Object} chart 輸入圖表物件
+ */
+function discardHalfChart(Highcharts, chart) {
+    let { index, renderTo } = chart
+    try {
+        chart.destroy()
+    }
+    catch (err) {
+        Highcharts.charts[index] = undefined
+        renderTo.removeAttribute('data-highcharts-chart')
+    }
+}
+
+
+/**
  * 產生Highcharts繪圖組件(Vue2)，取代vue-highcharts之genComponent
  *
  * options變更時之更新方式由prop updateMode決定：
  * 'rebuild'(預設)：options變更即銷毀並重建整張圖(同vue-highcharts與本套件1.0.18之行為)，同一份設定恆畫出同一張圖，不受先前設定與使用者操作影響；縮放、導覽列範圍、圖例顯隱、點選取、tooltip等互動狀態隨之重置；
  * 'update'：以chart.update(options, true, true)就地更新，保留縮放、導覽列範圍、圖例隱藏，但Highcharts之update與新建並不等價，結果可能與新建不同(見下列〈chart.update之已知狀況與問題〉)，不保證等同重建；
- * 兩種模式皆為：內容相同之新物件(例如模板物件字面值於每次重繪產生者)不視為變更；掛載時建立圖表，銷毀時destroy
+ * 兩種模式皆為：內容相同之新物件(例如模板物件字面值於每次重繪產生者)不視為變更，內容以isPropUnchanged(lodash之isEqual)比較，故函數依參照比較(每次重繪皆新建之函數視為變更)，顯式undefined之鍵與省略該鍵視為不同；
+ * 掛載時建立圖表，銷毀時destroy
  *
  * 為何預設重建(1.0.23~1.0.29曾改為預設就地更新，其後恢復)：
  * 就地更新使「同一份設定畫出之圖」隨圖先前之設定與操作而異，下游e2e標準圖與規格(同設定同圖)因此失效(Gitea #33)；其中一類差異(下列第2點)出自Highcharts自身，無任何選項層之補丁能消除，只有重建能與新建等同；
@@ -95,10 +135,11 @@ let ctors = {
  *
  * ResizeObserver：Highcharts每建一圖(onload的Chart.setReflow，:36551-36559、:37262)即無條件以全域ResizeObserver新增一個偵測容器之偵測器，無解除機制，不論chart.reflow是否為false；
  * 其回呼閉包持有圖物件，反覆重建時已destroy之圖殼物件隨次數累積(實測重建30次後存活Chart物件32個)；本組件以trackResizeObserver於建圖期間捕捉該偵測器，於下次重建前與組件銷毀時disconnect，存活圖物件不隨重建次數增長(捕捉後為2個)；
+ * 只捕捉觀察本圖容器者，使用端於建圖期間之回呼(例如chart.events.load)內另建而觀察其他元素之偵測器不受影響；
  * 本組件恆給chart.reflow為false並自行以v-domresize同步尺寸，故該偵測器之回呼本來就什麼都不做，disconnect不影響行為
  *
  * 容器尺寸同步：以w-component-vue之v-domresize(wsemi domDetect，ResizeObserver，並處理元素消失與重建)偵測，以與Highcharts相同之方式量測容器並與圖表目前尺寸比較，不一致時於繪製前同步圖表尺寸，取代Highcharts內建reflow(防抖100ms，連續拖拉時不跟隨)；
- * 容器隱藏(寬或高為0)或尺寸與圖表一致時不重繪，options.chart.reflow給false則不同步，options.chart.width、height有給者該維度固定
+ * 容器隱藏(寬或高為0)或尺寸與圖表一致時不重繪，options.chart.reflow給false則不同步，options.chart.width、height有給且為Highcharts採用之值者該維度固定(見getChartOptInfo)
  *
  * @param {String} name 輸入組件名稱字串，可為'Highcharts'、'Highstock'、'Highmaps'、'HighchartsGantt'
  * @param {Object} Highcharts 輸入Highcharts物件，須已掛載對應模組(例如stock)
@@ -109,8 +150,9 @@ function genComponent(name, Highcharts) {
     //ctor
     let ctor = Highcharts[ctors[name]]
     if (!ctor) {
-        //無對應建構函數(例如未掛載模組或於伺服器端)時回傳最小組件
+        //無對應建構函數(例如未掛載模組或於伺服器端)時回傳最小組件, 宣告props使其不被輸出為根元素之屬性
         return {
+            props: ['options', 'updateMode'],
             render: function(h) {
                 return h('div')
             },
@@ -166,25 +208,33 @@ function genComponent(name, Highcharts) {
                         return
                     }
 
-                    //updateMode, 非'update'者(含非預期輸入)一律重建
-                    if (getUpdateMode(vo.updateMode) === 'update' &amp;&amp; vo.chart) {
+                    try {
 
-                        //update, 就地更新以保留縮放、導覽列範圍、圖例顯隱, oneToOne使series等依新設定增刪;
-                        //此為合併而非取代, 結果不保證等同重建, 已知差異見本檔上方〈chart.update之已知狀況與問題〉
-                        vo.chartInfo = getChartOptInfo(nv)
-                        vo.chart.update(cloneOptNoReflow(nv), true, true)
+                        //updateMode, 非'update'者(含非預期輸入)一律重建; 使用端已自行銷毀圖表者(Highcharts銷毀時刪除其全部屬性)無從就地更新, 亦重建
+                        if (getUpdateMode(vo.updateMode) === 'update' &amp;&amp; vo.chart &amp;&amp; vo.chart.renderer) {
+
+                            //update, 就地更新以保留縮放、導覽列範圍、圖例顯隱, oneToOne使series等依新設定增刪;
+                            //此為合併而非取代, 結果不保證等同重建, 已知差異見本檔上方〈chart.update之已知狀況與問題〉;
+                            //chartInfo先更新: chart.update拋錯(例如無效之系列型別)時, Highcharts已將新設定之chart併入圖表, 故仍以新設定為準
+                            vo.chartInfo = getChartOptInfo(nv)
+                            vo.chart.update(cloneOptNoReflow(nv), true, true)
+
+                        }
+                        else {
+
+                            //rebuild, 預設, 銷毀後以新設定重建, 使同一份設定恆畫出同一張圖(update與新建不等價之理由見本檔上方);
+                            //destroy與ctor於同一tick內同步完成, 不會被繪製出空白容器; 先前建圖失敗致vo.chart為null時亦走此路徑重建而恢復
+                            vo.rebuild(nv)
+
+                        }
 
                     }
-                    else {
+                    finally {
 
-                        //rebuild, 預設, 銷毀後以新設定重建, 使同一份設定恆畫出同一張圖(update與新建不等價之理由見本檔上方);
-                        //destroy與ctor於同一tick內同步完成, 不會被繪製出空白容器; 先前建圖失敗致vo.chart為null時亦走此路徑重建而恢復
-                        vo.rebuild(nv)
+                        //resizeOpt, 以新refreshKey更換使v-domresize重新比較(例如移除固定寬度), 恢復或停用reflow時隨之重建或解除偵測器; 更新或重建拋錯時亦須依當下狀態更換
+                        vo.resizeOpt = vo.genResizeOpt()
 
                     }
-
-                    //resizeOpt, 以新refreshKey更換使v-domresize重新比較(例如移除固定寬度), 恢復或停用reflow時隨之重建或解除偵測器
-                    vo.resizeOpt = vo.genResizeOpt()
 
                 },
             },
@@ -197,11 +247,18 @@ function genComponent(name, Highcharts) {
                 //isLive, 掛載後為true, 銷毀後為false
                 vo.isLive = true
 
-                //chartInfo, chart, 掛this成非響應式屬性
-                vo.createChart(vo.options)
+                try {
 
-                //resizeOpt
-                vo.resizeOpt = vo.genResizeOpt()
+                    //chartInfo, chart, 掛this成非響應式屬性
+                    vo.createChart(vo.options)
+
+                }
+                finally {
+
+                    //resizeOpt, 建圖拋錯而圖已畫出者亦須跟隨容器
+                    vo.resizeOpt = vo.genResizeOpt()
+
+                }
 
             },
 
@@ -210,45 +267,72 @@ function genComponent(name, Highcharts) {
              *
              * 捕捉理由見本檔上方〈ResizeObserver〉; 若圖表含需非同步載入之圖片(建構函數回傳時chart.hasLoaded尚未為true, onload前為undefined), Highcharts於載入完成後才呼叫setReflow,
              * 故於該圖實例上包裝setReflow, 使其建立之偵測器同樣被收集
+             * 建圖期間組件已被銷毀(使用端於chart.events.load等同步回呼內呼叫$destroy, 當時圖表尚未掛上組件而無從釋放)時, 於結束時立即釋放;
+             * 建構函數拋錯時, 錯誤照常往外拋: 圖已畫出者(chart.events.load等回呼拋錯)仍由本組件管理, 照常跟隨容器與釋放; 只建到一半者(例如無效之系列型別)立即銷毀, 否則其留在Highcharts.charts而永不釋放
              */
             createChart: function(opt) {
                 let vo = this
+                let el = vo.$el
 
                 //ros, 本圖表所建立之ResizeObserver實例
                 let ros = []
-                vo.chartRos = ros
 
-                //chartInfo, chart, 建構函數拋錯時vo.chart為null
+                //n, 建圖前已登記之圖表數
+                let n = (Highcharts.charts || []).length
+
+                //chartInfo, chart, 建構函數拋錯而圖未畫出時vo.chart為null
                 vo.chartInfo = getChartOptInfo(opt)
                 vo.chart = null
-                let chart = trackResizeObserver(() => {
-                    return ctor(vo.$el, cloneOptNoReflow(opt))
-                }, ros)
-                vo.chart = chart
+                try {
+                    vo.chart = trackResizeObserver(() => {
+                        return ctor(el, cloneOptNoReflow(opt))
+                    }, ros, el)
+                }
+                finally {
+                    vo.chartRos = ros
+                    let built = vo.chart ? null : getBuiltChart(Highcharts, n, el)
+                    if (built &amp;&amp; built.hasRendered) {
+                        vo.chart = built
+                    }
+                    else if (built) {
+                        discardHalfChart(Highcharts, built)
+                    }
+                    if (!vo.chart || !vo.isLive) {
+                        vo.releaseChart()
+                    }
+                }
 
                 //圖片非同步載入, 於載入完成時(setReflow被呼叫)同樣捕捉
+                let chart = vo.chart
                 if (chart &amp;&amp; !chart.hasLoaded &amp;&amp; typeof chart.setReflow === 'function') {
                     let setReflow = chart.setReflow
                     chart.setReflow = function() {
                         return trackResizeObserver(() => {
                             return setReflow.call(chart)
-                        }, ros)
+                        }, ros, el)
                     }
                 }
 
             },
 
             /**
-             * 以新設定重建圖表(內部使用), 先釋放舊圖表再建立, 建立拋錯時vo.chart為null
+             * 以新設定重建圖表(內部使用), 先釋放舊圖表再建立, 建立拋錯時vo.chart為null; 釋放舊圖表拋錯時仍建立新圖表, 錯誤於其後照常往外拋
              */
             rebuild: function(opt) {
                 let vo = this
-                vo.releaseChart()
-                vo.createChart(opt)
+                try {
+                    vo.releaseChart()
+                }
+                finally {
+                    vo.createChart(opt)
+                }
             },
 
             /**
              * 釋放圖表(內部使用): 取消尚未執行之尺寸同步, disconnect捕捉到之ResizeObserver, 銷毀圖表
+             *
+             * chart.destroy拋錯之情形: 使用端已自行銷毀圖表, 或其chart.events.destroy拋錯; 後者之容器仍標記著舊圖,
+             * Highcharts於同一容器建圖時會再次銷毀舊圖(highstock.src.js:36333-36337)而再次拋錯, 使其後皆無法建圖, 故移除該標記
              */
             releaseChart: function() {
                 let vo = this
@@ -273,13 +357,19 @@ function genComponent(name, Highcharts) {
                 let chart = vo.chart
                 vo.chart = null
                 if (chart) {
-                    chart.destroy()
+                    try {
+                        chart.destroy()
+                    }
+                    catch (err) {
+                        vo.$el.removeAttribute('data-highcharts-chart')
+                        throw err
+                    }
                 }
 
             },
 
             /**
-             * 產生v-domresize之設定, reflow給false時為false(內部使用)
+             * 產生v-domresize之設定, 無圖表或reflow給false時為false(內部使用)
              *
              * event為'resize'只聽容器尺寸; sync於ResizeObserver回呼內(繪製前)發出使圖表於同一幀重繪; tolerancePixel為0使1px之變化亦發出;
              * throttle為100, 首次立即執行, 其後每100ms至多一次並保留最後一次; getSize以與Highcharts相同之方式量測容器; getBase為圖表目前尺寸, 故尺寸一致時不重繪;
@@ -287,7 +377,7 @@ function genComponent(name, Highcharts) {
              */
             genResizeOpt: function() {
                 let vo = this
-                if (!vo.chartInfo || !vo.chartInfo.reflow) {
+                if (!vo.chart || !vo.chartInfo.reflow) {
                     return false
                 }
                 vo.resizeSeq = (vo.resizeSeq || 0) + 1
@@ -303,7 +393,7 @@ function genComponent(name, Highcharts) {
             },
 
             /**
-             * 取得圖表目前尺寸, 供v-domresize比較, options.chart.width、height有給之維度不隨容器變化故回傳null(不比較), 尚無圖表時回傳null(內部使用)
+             * 取得圖表目前尺寸, 供v-domresize比較, options.chart.width、height固定之維度(見getChartOptInfo)不隨容器變化故回傳null(不比較), 尚無圖表時回傳null(內部使用)
              */
             getChartSize: function() {
                 let vo = this
@@ -324,8 +414,7 @@ function genComponent(name, Highcharts) {
                 let vo = this
 
                 //check
-                let chart = vo.chart
-                if (!chart) {
+                if (!vo.chart) {
                     return
                 }
 
@@ -334,11 +423,32 @@ function genComponent(name, Highcharts) {
                     if (!vo.sizeFrame) {
                         vo.sizeFrame = window.requestAnimationFrame(() => {
                             vo.sizeFrame = null
-                            if (vo.chart) {
-                                vo.chart.setSize(undefined, undefined, false)
-                            }
+                            vo.syncSize()
                         })
                     }
+                    return
+                }
+
+                vo.syncSize()
+
+            },
+
+            /**
+             * 依容器同步圖表尺寸(內部使用)
+             *
+             * 是否同步一律依執行當下之狀態判斷: 延至下一幀執行者, 其間圖表可能已釋放、options可能改為不同步(chart.reflow給false)、容器可能已隱藏(寬或高為0, 此時setSize會改以Highcharts之預設寬600重繪);
+             * 就地更新options時不取消已排定者: 若每次更新即取消, 逐幀更新options者之尺寸同步將一再順延而不執行
+             */
+            syncSize: function() {
+                let vo = this
+
+                //check
+                let chart = vo.chart
+                if (!chart || !vo.chartInfo.reflow) {
+                    return
+                }
+                let { width, height } = getContainerSize(vo.$el)
+                if (width === 0 || height === 0) {
                     return
                 }
 
@@ -378,7 +488,7 @@ export default genComponent
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 13:33:54 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 20:03:58 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

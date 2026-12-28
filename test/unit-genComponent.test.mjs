@@ -73,6 +73,31 @@ describe('getChartOptInfo', function() {
         assert.strictEqual(r.heightByWidth, true)
     })
 
+    it('Highcharts不採用之寬高(改用容器尺寸者)不視為固定: 空字串、NaN、0、false、無法解析之高度字串', function() {
+        for (let v of [undefined, null, '', NaN, 0, false]) {
+            assert.deepStrictEqual(getChartOptInfo({ chart: { width: v, height: v } }), { reflow: true, fixedWidth: false, fixedHeight: false, heightByWidth: false }, String(v))
+        }
+        for (let v of ['abc', 'abc%', '%', '   %', '0%', '0', {}, []]) {
+            let r = getChartOptInfo({ chart: { height: v } })
+            assert.strictEqual(r.fixedHeight, false, JSON.stringify(v))
+            assert.strictEqual(r.heightByWidth, false, JSON.stringify(v))
+        }
+    })
+
+    it('Highcharts採用之寬高視為固定: 數字、數字字串、帶單位字串; 僅以%結尾者隨寬度變化', function() {
+        for (let v of [300, '300', '300px', 0.5]) {
+            assert.deepStrictEqual(getChartOptInfo({ chart: { width: v, height: v } }), { reflow: true, fixedWidth: true, fixedHeight: true, heightByWidth: false }, String(v))
+        }
+        assert.strictEqual(getChartOptInfo({ chart: { height: '60% ' } }).heightByWidth, false) //Highcharts以%結尾判定, 尾端有空白者為60px
+        assert.strictEqual(getChartOptInfo({ chart: { height: '12.5%' } }).heightByWidth, true)
+    })
+
+    it('設定物件或chart非物件時視為未給, 不報錯', function() {
+        for (let v of [null, 'abc', 1, true, [1, 2], { chart: 'ab' }, { chart: [1, 2] }, { chart: null }]) {
+            assert.deepStrictEqual(getChartOptInfo(v), { reflow: true, fixedWidth: false, fixedHeight: false, heightByWidth: false }, JSON.stringify(v))
+        }
+    })
+
 })
 
 
@@ -97,6 +122,18 @@ describe('cloneOptNoReflow', function() {
     it('未給設定物件時回傳僅含chart.reflow之物件', function() {
         assert.deepStrictEqual(cloneOptNoReflow(), { chart: { reflow: false } })
         assert.deepStrictEqual(cloneOptNoReflow(null), { chart: { reflow: false } })
+    })
+
+    it('非物件之設定(字串、數字、布林值、陣列、函數)視為未給, 不報錯', function() {
+        for (let v of ['abc', 1, true, [1, 2], () => 1]) {
+            assert.deepStrictEqual(cloneOptNoReflow(v), { chart: { reflow: false } }, String(v))
+        }
+    })
+
+    it('非物件之chart(字串、數字、陣列)視為未給, 不展開為數字索引鍵, 其餘設定保留', function() {
+        for (let v of ['ab', 1, true, [1, 2], null, undefined]) {
+            assert.deepStrictEqual(cloneOptNoReflow({ chart: v, series: [{ data: [1] }] }), { chart: { reflow: false }, series: [{ data: [1] }] }, String(v))
+        }
     })
 
 })

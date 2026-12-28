@@ -9,7 +9,7 @@ A vue component for highcharts and highstock.
 [![npm download](https://img.shields.io/npm/dm/w-highcharts-vue.svg)](https://npmjs.org/package/w-highcharts-vue)
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-highcharts-vue.svg)](https://www.jsdelivr.com/package/npm/w-highcharts-vue)
 
-Highcharts and vue-highcharts are bundled in this package, no need to load them from cdn.
+Highcharts is bundled in this package, no need to load it from cdn.
 
 ## 定位
 
@@ -141,6 +141,23 @@ export default {
 </script>
 ```
 
+## Breaking changes
+
+### 晚於 1.0.113 之版本
+
+| 項目 | 改前 | 改後 | 使用端該怎麼改 |
+| --- | --- | --- | --- |
+| `options.chart.width`、`height` 給 Highcharts 不採用之值(`''`、`NaN`、`0`、無法解析之高度字串如 `'abc%'`) | 建圖時取容器尺寸,其後該維度固定,不隨容器變化 | 視為未給,隨容器變化 | 要固定者改給數字;要隨容器者不必改 |
+| `options` 給字串、數字、布林值 | 拋 `TypeError`,圖表空白 | 視為未給(`{}`),畫出空圖表;Vue 仍輸出型別警告 | 以拋錯判斷設定有誤者,改為自行檢查後再傳入 |
+| `options.chart` 給字串或陣列 | 展開為數字索引鍵後傳給 Highcharts | 視為未給 | 不必改 |
+| 於 `chart.events.load` 等回呼內自建之 `ResizeObserver` | 圖表重建或元件銷毀時一併被解除 | 不再解除(觀察圖表容器本身者除外,仍隨圖表解除) | 不再需要時自行呼叫 `disconnect()` |
+| 於無 `window` 之環境(例如伺服器端)匯入 | 拋 `TypeError` | 不拋錯,元件輸出空 `<div>` | 不必改 |
+| 重建時舊圖表銷毀拋錯(例如已自行呼叫 `chart.destroy()`,或 `chart.events.destroy` 拋錯) | 不建立新圖表,畫面空白 | 仍以新設定建立圖表,錯誤照樣拋出 | 不必改 |
+| `updateMode` 為 `'update'` 而圖表已被自行銷毀(`chart.destroy()`) | 每次改 `options` 皆拋錯,畫面一直空白 | 改 `options` 時以新設定重建,其後照常就地更新 | 不必改 |
+| `chart.events.load` 等建圖時之回呼拋錯 | 圖表已畫出,但元件之 `chart` 為 `null`,圖表不隨容器變化,銷毀元件時也不釋放 | 圖表仍由元件管理,錯誤照樣拋出 | 以 `chart` 為 `null` 判斷回呼失敗者,改於回呼內自行處理 |
+| 建圖失敗(例如系列型別不存在) | 建到一半之圖表留在 `Highcharts.charts`,每失敗一次多一張 | 立即銷毀,錯誤照樣拋出 | 不必改 |
+| 百分比高度之圖表於重繪前,`options.chart.reflow` 改為 `false` 或容器被隱藏 | 仍重繪一次尺寸 | 不重繪 | 不必改 |
+
 ## Components
 
 | component | tag | description |
@@ -162,7 +179,12 @@ let chart = this.$refs.hc.$refs.$self.chart
 
 ## updateMode
 
-Both components accept the prop `updateMode`, which decides how a change of `options` is applied. A new object with the same content (for example an object literal in a template, recreated on every render) is never treated as a change.
+Both components accept the prop `updateMode`, which decides how a change of `options` is applied. A new object with the same content (for example an object literal in a template, recreated on every render) is not treated as a change; modifying the same object in place (for example pushing a data point) is.
+
+The content is compared with `isEqual` of lodash, so two cases count as a change although the settings look the same:
+
+- Functions (for example `tooltip.formatter` or `chart.events.load`) are compared by reference. A function written inside the template is a new one on every render, so the chart is rebuilt (or updated) on every render. Define such functions in `methods` or at module level and pass the same reference.
+- A key explicitly set to `undefined` differs from an omitted key.
 
 | updateMode | on `options` change | zoom / navigator range / hidden legend items | same settings always give the same chart |
 | --- | --- | --- | --- |
@@ -197,7 +219,7 @@ There are more differences of the same kind (`Series.update` rebuilds points und
 
 ### ResizeObserver
 
-Highcharts creates one `ResizeObserver` per chart on load and never disconnects it, even when `chart.reflow` is `false`; its callback keeps the destroyed chart alive, so recreating charts in a loop accumulates them (30 rebuilds left 32 `Chart` objects alive). This component records the observer created while a chart is built and disconnects it before the next rebuild and when the component is destroyed (2 objects stay alive, independent of the number of rebuilds). The component sets `chart.reflow: false` itself and follows the container size with `v-domresize`, so the disconnected observer never did anything useful.
+Highcharts creates one `ResizeObserver` per chart on load and never disconnects it, even when `chart.reflow` is `false`; its callback keeps the destroyed chart alive, so recreating charts in a loop accumulates them (30 rebuilds left 32 `Chart` objects alive). This component records the observers which start observing the chart container while a chart is built, and disconnects them before the next rebuild and when the component is destroyed (2 objects stay alive, independent of the number of rebuilds). Observers which your own callbacks (for example `chart.events.load`) create for other elements are left alone. The component sets `chart.reflow: false` itself and follows the container size with `v-domresize`, so the disconnected observer never did anything useful.
 
 ## Documentation
 To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-highcharts-vue/global.html).
