@@ -29,7 +29,7 @@
 <nav >
     
     
-    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-WHighchartsVue.html">WHighchartsVue</a></li><li><a href="module-WHighstockVue.html">WHighstockVue</a></li></ul><h3>Global</h3><ul><li><a href="global.html#cloneOptNoReflow">cloneOptNoReflow</a></li><li><a href="global.html#discardHalfChart">discardHalfChart</a></li><li><a href="global.html#genComponent">genComponent</a></li><li><a href="global.html#getBuiltChart">getBuiltChart</a></li><li><a href="global.html#getChartOptInfo">getChartOptInfo</a></li><li><a href="global.html#getContainerSize">getContainerSize</a></li><li><a href="global.html#getUpdateMode">getUpdateMode</a></li><li><a href="global.html#iniHighcharts">iniHighcharts</a></li><li><a href="global.html#trackResizeObserver">trackResizeObserver</a></li></ul>
+    <h2><a href="index.html">Home</a></h2><h3>Modules</h3><ul><li><a href="module-WHighchartsVue.html">WHighchartsVue</a></li><li><a href="module-WHighstockVue.html">WHighstockVue</a></li></ul><h3>Global</h3><ul><li><a href="global.html#cloneOptNoReflow">cloneOptNoReflow</a></li><li><a href="global.html#discardHalfChart">discardHalfChart</a></li><li><a href="global.html#genComponent">genComponent</a></li><li><a href="global.html#getBuiltChart">getBuiltChart</a></li><li><a href="global.html#getChartOpt">getChartOpt</a></li><li><a href="global.html#getChartOptInfo">getChartOptInfo</a></li><li><a href="global.html#getContainerSize">getContainerSize</a></li><li><a href="global.html#getUpdateMode">getUpdateMode</a></li><li><a href="global.html#iniHighcharts">iniHighcharts</a></li><li><a href="global.html#isChartAlive">isChartAlive</a></li><li><a href="global.html#trackResizeObserver">trackResizeObserver</a></li></ul>
     
 </nav>
 
@@ -149,7 +149,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="cloneOptNoReflow.mjs.html">cloneOptNoReflow.mjs</a>, <a href="cloneOptNoReflow.mjs.html#line24">line 24</a>
+        <a href="cloneOptNoReflow.mjs.html">cloneOptNoReflow.mjs</a>, <a href="cloneOptNoReflow.mjs.html#line25">line 25</a>
     </li></ul></dd>
     
 
@@ -337,7 +337,7 @@ console.log(o.chart)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line46">line 46</a>
+        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line60">line 60</a>
     </li></ul></dd>
     
 
@@ -494,7 +494,7 @@ console.log(o.chart)
 <p>options變更時之更新方式由prop updateMode決定：
 'rebuild'(預設)：options變更即銷毀並重建整張圖(同vue-highcharts與本套件1.0.18之行為)，同一份設定恆畫出同一張圖，不受先前設定與使用者操作影響；縮放、導覽列範圍、圖例顯隱、點選取、tooltip等互動狀態隨之重置；
 'update'：以chart.update(options, true, true)就地更新，保留縮放、導覽列範圍、圖例隱藏，但Highcharts之update與新建並不等價，結果可能與新建不同(見下列〈chart.update之已知狀況與問題〉)，不保證等同重建；
-兩種模式皆為：內容相同之新物件(例如模板物件字面值於每次重繪產生者)不視為變更，內容以isPropUnchanged(lodash之isEqual)比較，故函數依參照比較(每次重繪皆新建之函數視為變更)，顯式undefined之鍵與省略該鍵視為不同；
+兩種模式皆為：內容相同之新物件(例如模板物件字面值於每次重繪產生者)不視為變更(目前無可用圖表者除外，一律重建)，內容以isPropUnchanged(lodash之isEqual)比較，故函數依參照比較(每次重繪皆新建之函數視為變更)，顯式undefined之鍵與省略該鍵視為不同；
 掛載時建立圖表，銷毀時destroy</p>
 <p>為何預設重建(1.0.23~1.0.29曾改為預設就地更新，其後恢復)：
 就地更新使「同一份設定畫出之圖」隨圖先前之設定與操作而異，下游e2e標準圖與規格(同設定同圖)因此失效(Gitea #33)；其中一類差異(下列第2點)出自Highcharts自身，無任何選項層之補丁能消除，只有重建能與新建等同；
@@ -504,6 +504,7 @@ console.log(o.chart)
 <ol>
 <li>合併而非取代：Chart.update先diffObjects(新設定, chart.options)(:37593)，再merge進userOptions(:37594)，軸為Axis.update之merge(this.userOptions, options)(:21392，原碼JSDoc :21373-21374明寫only new or altered options need to be specified)；
 新設定省略之鍵(min、max、tickInterval、tickAmount、softMax、marginLeft、plotLines…)沿用舊值，只有顯式undefined可覆寫(:412-414)，預設值非undefined之鍵(例如lineWidth)連此法也無法還原；
+chart.width、height、reflow亦同，故本組件於'update'模式依合併後之chart設定(vo.chartOpt)判斷是否同步尺寸與何者固定，不只看新設定；
 後果：設定A有yAxis.max為3、設定B省略，更新後軸上限仍為3(w-geo-vue切換參數時同一圖元件被餵入不同設定即屬此類)；官方issue #14969亦答覆不合併之更新唯一做法是重建</li>
 <li>刻度間隔可能與新建不同：新建由Chart.render(:36979-37054)以扣除x軸標籤預留空間後之縮減軸長首算刻度，更新由Chart.redraw(:35779、setScale :35848-35851)以保留之最終軸長(len屬Axis.keepProps，:21472-21481)計算；
 與設定內容無關，連只改系列名稱或只改資料都可能發生，此為Highcharts自身之update與new不等價，無選項層修法；後果：同設定同尺寸下y軸刻度間隔與範圍不同(實測±200/間距100對±150/間距50)</li>
@@ -529,7 +530,7 @@ console.log(o.chart)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line101">line 101</a>
+        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line116">line 116</a>
     </li></ul></dd>
     
 
@@ -712,7 +713,7 @@ console.log(o.chart)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line29">line 29</a>
+        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line43">line 43</a>
     </li></ul></dd>
     
 
@@ -902,6 +903,175 @@ console.log(o.chart)
 
     
 
+    <h4 class="name" id="getChartOpt"><span class="type-signature"></span>getChartOpt<span class="signature">(options)</span><span class="type-signature"> &rarr; {Object}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>取得Highcharts設定物件之chart設定，內部使用</p>
+<p>為「無效之設定視為未給」之單一判定，供cloneOptNoReflow(傳入Highcharts者)與getChartOptInfo(尺寸同步所依據者)共用，使兩者採用同一份chart設定；
+options或options.chart非物件(字串、數字、布林值、陣列、函數等)皆視為未給，自帶chart屬性之函數或陣列亦同</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="getChartOpt.mjs.html">getChartOpt.mjs</a>, <a href="getChartOpt.mjs.html#line21">line 21</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-examples">Example</h5>
+    
+    <pre class="prettyprint"><code>console.log(getChartOpt({ chart: { width: 500 } }))
+// => { width: 500 }
+
+console.log(getChartOpt({ chart: 'abc' }))
+// => {}</code></pre>
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>options</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入Highcharts設定物件</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳options.chart(原參照)，視為未給者回傳{}</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
     <h4 class="name" id="getChartOptInfo"><span class="type-signature"></span>getChartOptInfo<span class="signature">(options<span class="signature-attributes">opt</span>)</span><span class="type-signature"> &rarr; {Object}</span></h4>
 
     
@@ -916,13 +1086,14 @@ console.log(o.chart)
 <p>reflow: options.chart.reflow給false時為false(使用者不要隨容器同步尺寸)，否則為true
 fixedWidth/fixedHeight: Highcharts採用options.chart.width/height而不使用容器該維度之尺寸時為true；判準與Highcharts之Chart.getChartSize(highstock.src.js:36204-36227)相同，
 故其不採用之值(null、undefined、空字串、NaN、0，以及無法解析為數值之高度字串如'abc%')皆為false，該維度隨容器變化
-heightByWidth: options.chart.height為Highcharts採用之百分比字串(例如'60%')時為true，高度隨寬度變化</p></li></ul></dd>
+heightByWidth: options.chart.height為Highcharts採用之百分比字串(例如'60%')時為true，高度隨寬度變化
+非物件之options或options.chart視為未給(見getChartOpt)</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="getChartOptInfo.mjs.html">getChartOptInfo.mjs</a>, <a href="getChartOptInfo.mjs.html#line24">line 24</a>
+        <a href="getChartOptInfo.mjs.html">getChartOptInfo.mjs</a>, <a href="getChartOptInfo.mjs.html#line25">line 25</a>
     </li></ul></dd>
     
 
@@ -1424,14 +1595,15 @@ console.log(getChartOptInfo({ chart: { width: '', height: NaN } }))
     
     <dt class="tag-description">Description:</dt>
     <dd class="tag-description"><ul class="dummy"><li><p>初始化Highcharts, 掛載各擴充模組, 並註冊w-highcharts之擴充標記與預設設定
-因WHighchartsVue與WHighstockVue皆須使用, 且共用同一Highcharts實體, 故僅首次呼叫時進行初始化; 初始化中途拋錯者不算完成, 下次呼叫重新初始化</p>
+因WHighchartsVue與WHighstockVue皆須使用, 且共用同一Highcharts實體, 故僅首次呼叫時進行初始化; 初始化中途拋錯者不算完成, 下次呼叫重新初始化
+是否已初始化記於Highcharts物件而非本模組: 同一頁有兩份本套件而共用同一highcharts時, 第二份亦略過, 不以預設設定蓋掉使用端於其間以Highcharts.setOptions所給者</p>
 <p>載入時無window.document之環境(例如伺服器端), highcharts匯出者為工廠函數而非Highcharts物件, 無從初始化, 故原樣回傳而不拋錯, 由genComponent回傳最小組件</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="iniHighcharts.mjs.html">iniHighcharts.mjs</a>, <a href="iniHighcharts.mjs.html#line23">line 23</a>
+        <a href="iniHighcharts.mjs.html">iniHighcharts.mjs</a>, <a href="iniHighcharts.mjs.html#line25">line 25</a>
     </li></ul></dd>
     
 
@@ -1508,6 +1680,165 @@ console.log(getChartOptInfo({ chart: { width: '', height: NaN } }))
     <dd>
         
 <span class="param-type">Object</span>
+
+
+
+    </dd>
+</dl>
+
+    
+
+
+
+        
+            
+
+    
+
+    <h4 class="name" id="isChartAlive"><span class="type-signature"></span>isChartAlive<span class="signature">(chart)</span><span class="type-signature"> &rarr; {Boolean}</span></h4>
+
+    
+
+
+
+
+<dl class="details">
+    
+    <dt class="tag-description">Description:</dt>
+    <dd class="tag-description"><ul class="dummy"><li><p>判斷圖表是否可用(內部使用)</p>
+<p>Highcharts銷毀圖表時刪除其全部屬性, 故使用端自行呼叫chart.destroy()後, 組件之chart仍為該物件但已無renderer, 不可再對其更新或同步尺寸</p></li></ul></dd>
+    
+
+    
+    <dt class="tag-source">Source:</dt>
+    <dd class="tag-source"><ul class="dummy"><li>
+        <a href="genComponent.mjs.html">genComponent.mjs</a>, <a href="genComponent.mjs.html#line28">line 28</a>
+    </li></ul></dd>
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+
+    
+</dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+    <h5 class="h5-parameters">Parameters:</h5>
+    
+
+<table class="params">
+    <thead>
+    <tr>
+        
+        <th>Name</th>
+        
+
+        <th>Type</th>
+
+        
+
+        
+
+        <th class="last">Description</th>
+    </tr>
+    </thead>
+
+    <tbody>
+    
+
+        <tr>
+            
+                <td class="name"><code>chart</code></td>
+            
+
+            <td class="type">
+            
+                
+<span class="param-type">Object</span>
+
+
+
+            
+            </td>
+
+            
+
+            
+
+            <td class="description last"><p>輸入圖表物件，無圖表者為null</p></td>
+        </tr>
+
+    
+    </tbody>
+</table>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+<h5 class="h5-returns">Returns:</h5>
+
+        
+<div class="param-desc">
+    <p>回傳是否可用布林值</p>
+</div>
+
+
+
+<dl class="param-type">
+    <dt>
+        Type
+    </dt>
+    <dd>
+        
+<span class="param-type">Boolean</span>
 
 
 
@@ -1751,7 +2082,7 @@ console.log(getChartOptInfo({ chart: { width: '', height: NaN } }))
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Mon Dec 28 2026 20:03:58 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Tue Dec 29 2026 20:31:17 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>
