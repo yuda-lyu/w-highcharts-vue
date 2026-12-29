@@ -1,5 +1,6 @@
 import cloneDeep from 'lodash-es/cloneDeep.js'
 import isobj from 'wsemi/src/isobj.mjs'
+import getChartOpt from './getChartOpt.mjs'
 
 
 /**
@@ -28,7 +29,7 @@ function cloneOptNoReflow(options = {}) {
 
     //chart
     r.chart = {
-        ...(isobj(r.chart) ? r.chart : {}),
+        ...getChartOpt(r),
         reflow: false,
     }
 

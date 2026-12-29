@@ -1,4 +1,4 @@
-//unit-e2ePortReserve: e2e測試站port自動換埠之單元測試(規格 C:\opensrcOper\dspec\e2e埠與多套件同跑.md E1~E6; 規則帳本 sgud/rule/rulebook.md R06)
+//unit-e2ePortReserve: e2e測試站port自動換埠之單元測試(規格 dspec/e2e埠與多套件同跑.md E1~E6; 規則帳本 sgud/rule/rulebook.md R06)
 //- 用真實監聽(node http/net)扮演占用者; 與環境無關: 測試用基準port自空閒區動態挑選, 期望位移一律由「實際綁定檢查」動態算出, 占不到(已被他人占用)視為已占用, 不用skip
 //- 不碰真實流程port(8301~8305): 與同一次mocha --parallel中的e2e檔並行也不互相干擾
 //- 「被測碼不殺占用者」以: 占用者仍在監聽、被測碼打到0次、占用者自己的127.0.0.1客戶端仍連到占用者(未被遮蔽)驗證

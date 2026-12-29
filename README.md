@@ -143,6 +143,17 @@ export default {
 
 ## Breaking changes
 
+### 晚於 1.0.114 之版本
+
+| 項目 | 改前 | 改後 | 使用端該怎麼改 |
+| --- | --- | --- | --- |
+| `updateMode` 為 `'update'` 時,新 `options` 省略先前給過之 `chart.width`、`chart.height` 或 `chart.reflow` | 元件視為已取消該設定:省略 `reflow: false` 後圖表開始隨容器變化,省略百分比高度後瀏覽器可能回報 `ResizeObserver loop` 錯誤 | 沿用先前之值,與 `chart.update` 之合併結果一致 | 要取消者明給:`reflow: true`、`width: null`、`height: null` |
+| 目前沒有可用圖表(建圖失敗,或已自行呼叫 `chart.destroy()`)時,改給內容相同之新 `options` 物件 | 視為未變更而略過,畫面維持空白 | 重建圖表 | 不必改;不希望自行銷毀之圖表再出現者,以 `v-if` 移除元件 |
+| 同一頁載入兩份本套件而共用同一份 `highcharts` | 第二份載入時重設全域預設設定,蓋掉使用端先前以 `Highcharts.setOptions` 所給者 | 第二份不再初始化,使用端之設定保留(兩份皆須為晚於 1.0.114 之版本) | 不必改 |
+| 百分比高度之圖表於重繪前被自行銷毀(`chart.destroy()`) | 頁面出現 `TypeError` | 略過該次重繪 | 不必改 |
+| `chart.events.destroy`、`load` 或 `render` 拋錯之圖表,其圖片較晚載入完成 | 元件銷毀後仍留下一個 `ResizeObserver` | 不再留下 | 不必改 |
+| `options` 給帶有 `chart` 屬性之函數等非物件 | 不傳給 Highcharts,但仍取其 `width`、`height`、`reflow` 決定是否隨容器變化 | 整個視為未給 | 不必改 |
+
 ### 晚於 1.0.113 之版本
 
 | 項目 | 改前 | 改後 | 使用端該怎麼改 |
@@ -179,7 +190,7 @@ let chart = this.$refs.hc.$refs.$self.chart
 
 ## updateMode
 
-Both components accept the prop `updateMode`, which decides how a change of `options` is applied. A new object with the same content (for example an object literal in a template, recreated on every render) is not treated as a change; modifying the same object in place (for example pushing a data point) is.
+Both components accept the prop `updateMode`, which decides how a change of `options` is applied. A new object with the same content (for example an object literal in a template, recreated on every render) is not treated as a change; modifying the same object in place (for example pushing a data point) is. While there is no usable chart (building it failed, or you destroyed it yourself with `chart.destroy()`), every new object builds the chart again, even with the same content, so a failed chart can be retried with the same settings.
 
 The content is compared with `isEqual` of lodash, so two cases count as a change although the settings look the same:
 
@@ -206,7 +217,7 @@ Because `'rebuild'` creates a new `Highcharts.Chart` on every change, the instan
 
 `chart.update` is a *merge*, not a *replacement*, and Highcharts itself does not guarantee that an updated chart equals a newly created one. The following was observed with Highcharts 11.4.8 in a real browser (line numbers refer to `node_modules/highcharts/highstock.src.js`; the core part is the same in `highcharts.src.js`). With `updateMode="update"` you accept all of them:
 
-1. **Omitted keys keep their old values** (`Chart.update` merges into the user options, `:37593-37594`; `Axis.update` is `merge(this.userOptions, options)`, `:21392`, documented at `:21373-21374`). Only an explicit `undefined` can override (`:412-414`), and keys whose default is not `undefined` (for example `lineWidth`) cannot be restored that way. *Consequence:* options A has `yAxis.max: 3`, options B omits it, the axis still stops at 3. Highcharts maintainers answered in [issue #14969](https://github.com/highcharts/highcharts/issues/14969) that recreating the chart is the only way to get a non-merging update.
+1. **Omitted keys keep their old values** (`Chart.update` merges into the user options, `:37593-37594`; `Axis.update` is `merge(this.userOptions, options)`, `:21392`, documented at `:21373-21374`). Only an explicit `undefined` can override (`:412-414`), and keys whose default is not `undefined` (for example `lineWidth`) cannot be restored that way. *Consequence:* options A has `yAxis.max: 3`, options B omits it, the axis still stops at 3. The same applies to the size settings handled by this component: an omitted `chart.width`, `chart.height` or `chart.reflow` keeps its previous value, and `width: null`, `height: null` or `reflow: true` makes the chart follow the container again. Highcharts maintainers answered in [issue #14969](https://github.com/highcharts/highcharts/issues/14969) that recreating the chart is the only way to get a non-merging update.
 2. **Tick interval and range can differ from a new chart.** A new chart computes the first ticks with a reduced axis length (plot height minus the room reserved for x axis labels, `Chart.render`, `:36979-37054`); an update uses the final axis length (`Chart.redraw`, `:35779`, `:35848-35851`; `len` is kept by `Axis.keepProps`, `:21472-21481`). This is independent of the options: even changing only a series name or only the data can change the result. *Consequence:* the same options and size can give a y axis of `-200..200` with step 100 when created and `-150..150` with step 50 after an update. No option-level fix exists.
 3. **`Axis.keepProps` keeps the user range** (`userMin`, `userMax`, `:21472-21481`), and `hardMin = pick(axis.userMin, options.min)` (`:19520`). *Consequence:* after the user zoomed, an explicit `xAxis.min` / `max` in the new options is overridden by the old zoom.
 4. **Highstock: forced `startOnTick: false` / `endOnTick: false` are lost.** With the navigator enabled Highstock forces both to `false` (`getForcedAxisOptions`, `:53535-53551`), but only when the chart or an axis is created (`:53640`, `:53660`). If your options contain `startOnTick: true`, the first update (even a data-only one) sets it back to `true`. *Consequence:* dragging the navigator handles or zooming with the mouse wheel snaps the range to tick positions, so exact times cannot be selected.
@@ -219,7 +230,7 @@ There are more differences of the same kind (`Series.update` rebuilds points und
 
 ### ResizeObserver
 
-Highcharts creates one `ResizeObserver` per chart on load and never disconnects it, even when `chart.reflow` is `false`; its callback keeps the destroyed chart alive, so recreating charts in a loop accumulates them (30 rebuilds left 32 `Chart` objects alive). This component records the observers which start observing the chart container while a chart is built, and disconnects them before the next rebuild and when the component is destroyed (2 objects stay alive, independent of the number of rebuilds). Observers which your own callbacks (for example `chart.events.load`) create for other elements are left alone. The component sets `chart.reflow: false` itself and follows the container size with `v-domresize`, so the disconnected observer never did anything useful.
+Highcharts creates one `ResizeObserver` per chart on load and never disconnects it, even when `chart.reflow` is `false`; its callback keeps the destroyed chart alive, so recreating charts in a loop accumulates them (30 rebuilds left 32 `Chart` objects alive). This component records the observers which start observing the chart container while a chart is built (or later, when an image inside the chart finishes loading after the build), and disconnects them before the next rebuild and when the component is destroyed (2 objects stay alive, independent of the number of rebuilds). Observers which your own callbacks (for example `chart.events.load`) create for other elements are left alone. The component sets `chart.reflow: false` itself and follows the container size with `v-domresize`, so the disconnected observer never did anything useful.
 
 ## Documentation
 To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-highcharts-vue/global.html).

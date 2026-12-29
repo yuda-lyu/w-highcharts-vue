@@ -1,5 +1,6 @@
 import domResize from 'w-component-vue/src/js/domResize.mjs'
 import isPropUnchanged from 'w-component-vue/src/js/isPropUnchanged.mjs'
+import getChartOpt from './getChartOpt.mjs'
 import getChartOptInfo from './getChartOptInfo.mjs'
 import cloneOptNoReflow from './cloneOptNoReflow.mjs'
 import getContainerSize from './getContainerSize.mjs'
@@ -13,6 +14,19 @@ let ctors = {
     Highstock: 'stockChart',
     Highmaps: 'mapChart',
     HighchartsGantt: 'ganttChart',
+}
+
+
+/**
+ * 判斷圖表是否可用(內部使用)
+ *
+ * Highcharts銷毀圖表時刪除其全部屬性, 故使用端自行呼叫chart.destroy()後, 組件之chart仍為該物件但已無renderer, 不可再對其更新或同步尺寸
+ *
+ * @param {Object} chart 輸入圖表物件，無圖表者為null
+ * @returns {Boolean} 回傳是否可用布林值
+ */
+function isChartAlive(chart) {
+    return Boolean(chart && chart.renderer)
 }
 
 
@@ -61,7 +75,7 @@ function discardHalfChart(Highcharts, chart) {
  * options變更時之更新方式由prop updateMode決定：
  * 'rebuild'(預設)：options變更即銷毀並重建整張圖(同vue-highcharts與本套件1.0.18之行為)，同一份設定恆畫出同一張圖，不受先前設定與使用者操作影響；縮放、導覽列範圍、圖例顯隱、點選取、tooltip等互動狀態隨之重置；
  * 'update'：以chart.update(options, true, true)就地更新，保留縮放、導覽列範圍、圖例隱藏，但Highcharts之update與新建並不等價，結果可能與新建不同(見下列〈chart.update之已知狀況與問題〉)，不保證等同重建；
- * 兩種模式皆為：內容相同之新物件(例如模板物件字面值於每次重繪產生者)不視為變更，內容以isPropUnchanged(lodash之isEqual)比較，故函數依參照比較(每次重繪皆新建之函數視為變更)，顯式undefined之鍵與省略該鍵視為不同；
+ * 兩種模式皆為：內容相同之新物件(例如模板物件字面值於每次重繪產生者)不視為變更(目前無可用圖表者除外，一律重建)，內容以isPropUnchanged(lodash之isEqual)比較，故函數依參照比較(每次重繪皆新建之函數視為變更)，顯式undefined之鍵與省略該鍵視為不同；
  * 掛載時建立圖表，銷毀時destroy
  *
  * 為何預設重建(1.0.23~1.0.29曾改為預設就地更新，其後恢復)：
@@ -72,6 +86,7 @@ function discardHalfChart(Highcharts, chart) {
  * 〈chart.update之已知狀況與問題〉(Highcharts 11.4.8實測；行號為node_modules/highcharts/highstock.src.js，核心區段與highcharts.src.js相同；重現證據見sgud/exp/experience.md)：
  * 1. 合併而非取代：Chart.update先diffObjects(新設定, chart.options)(:37593)，再merge進userOptions(:37594)，軸為Axis.update之merge(this.userOptions, options)(:21392，原碼JSDoc :21373-21374明寫only new or altered options need to be specified)；
  *    新設定省略之鍵(min、max、tickInterval、tickAmount、softMax、marginLeft、plotLines…)沿用舊值，只有顯式undefined可覆寫(:412-414)，預設值非undefined之鍵(例如lineWidth)連此法也無法還原；
+ *    chart.width、height、reflow亦同，故本組件於'update'模式依合併後之chart設定(vo.chartOpt)判斷是否同步尺寸與何者固定，不只看新設定；
  *    後果：設定A有yAxis.max為3、設定B省略，更新後軸上限仍為3(w-geo-vue切換參數時同一圖元件被餵入不同設定即屬此類)；官方issue #14969亦答覆不合併之更新唯一做法是重建
  * 2. 刻度間隔可能與新建不同：新建由Chart.render(:36979-37054)以扣除x軸標籤預留空間後之縮減軸長首算刻度，更新由Chart.redraw(:35779、setScale :35848-35851)以保留之最終軸長(len屬Axis.keepProps，:21472-21481)計算；
  *    與設定內容無關，連只改系列名稱或只改資料都可能發生，此為Highcharts自身之update與new不等價，無選項層修法；後果：同設定同尺寸下y軸刻度間隔與範圍不同(實測±200/間距100對±150/間距50)
@@ -151,25 +166,27 @@ function genComponent(name, Highcharts) {
                 handler: function(nv, ov) {
                     let vo = this
 
-                    //模板物件字面值每次重繪皆為新物件, 內容相同時不更新
-                    if (isPropUnchanged(nv, ov)) {
-                        return
-                    }
-
                     //check, 尚未掛載或已銷毀時不處理
                     if (!vo.isLive) {
                         return
                     }
 
+                    //模板物件字面值每次重繪皆為新物件, 內容相同時不更新; 目前無可用圖表(建圖失敗或已被使用端自行銷毀)者不略過, 使以相同內容重試者得以重建
+                    if (isChartAlive(vo.chart) && isPropUnchanged(nv, ov)) {
+                        return
+                    }
+
                     try {
 
-                        //updateMode, 非'update'者(含非預期輸入)一律重建; 使用端已自行銷毀圖表者(Highcharts銷毀時刪除其全部屬性)無從就地更新, 亦重建
-                        if (getUpdateMode(vo.updateMode) === 'update' && vo.chart && vo.chart.renderer) {
+                        //updateMode, 非'update'者(含非預期輸入)一律重建; 無可用圖表者無從就地更新, 亦重建
+                        if (getUpdateMode(vo.updateMode) === 'update' && isChartAlive(vo.chart)) {
 
                             //update, 就地更新以保留縮放、導覽列範圍、圖例顯隱, oneToOne使series等依新設定增刪;
                             //此為合併而非取代, 結果不保證等同重建, 已知差異見本檔上方〈chart.update之已知狀況與問題〉;
-                            //chartInfo先更新: chart.update拋錯(例如無效之系列型別)時, Highcharts已將新設定之chart併入圖表, 故仍以新設定為準
-                            vo.chartInfo = getChartOptInfo(nv)
+                            //chartOpt, 依合併後之設定: 新設定省略之鍵(chart.width、height、reflow)沿用先前之值, 明給者(含undefined、null)覆寫, 與圖表實際採用者一致;
+                            //chartInfo先更新: chart.update拋錯(例如無效之系列型別)時, Highcharts已將新設定之chart併入圖表, 故仍以併入新設定者為準
+                            vo.chartOpt = { ...vo.chartOpt, ...getChartOpt(nv) }
+                            vo.chartInfo = getChartOptInfo({ chart: vo.chartOpt })
                             vo.chart.update(cloneOptNoReflow(nv), true, true)
 
                         }
@@ -218,8 +235,9 @@ function genComponent(name, Highcharts) {
             /**
              * 建立圖表並捕捉Highcharts於建圖時建立之ResizeObserver(內部使用)
              *
-             * 捕捉理由見本檔上方〈ResizeObserver〉; 若圖表含需非同步載入之圖片(建構函數回傳時chart.hasLoaded尚未為true, onload前為undefined), Highcharts於載入完成後才呼叫setReflow,
-             * 故於該圖實例上包裝setReflow, 使其建立之偵測器同樣被收集
+             * 捕捉理由見本檔上方〈ResizeObserver〉; 建構函數結束時chart.hasLoaded尚未為true(onload完成前為undefined)者, Highcharts其後才呼叫setReflow, 故於該圖實例上包裝setReflow, 使其建立之偵測器同樣被收集:
+             * 一為圖表含需非同步載入之圖片, 於圖片到達後才onload; 二為chart.events.load、render等回呼拋錯使onload中斷, 其後有圖片載入完成(例如回呼內或就地更新時加入含圖片之數列)即再次onload;
+             * 圖表釋放後圖片才到達者, 若該圖因chart.events.destroy拋錯而仍留在Highcharts.charts, Highcharts仍會呼叫setReflow(正常銷毀者不會), 此時不得再建立偵測器
              * 建圖期間組件已被銷毀(使用端於chart.events.load等同步回呼內呼叫$destroy, 當時圖表尚未掛上組件而無從釋放)時, 於結束時立即釋放;
              * 建構函數拋錯時, 錯誤照常往外拋: 圖已畫出者(chart.events.load等回呼拋錯)仍由本組件管理, 照常跟隨容器與釋放; 只建到一半者(例如無效之系列型別)立即銷毀, 否則其留在Highcharts.charts而永不釋放
              */
@@ -233,8 +251,9 @@ function genComponent(name, Highcharts) {
                 //n, 建圖前已登記之圖表數
                 let n = (Highcharts.charts || []).length
 
-                //chartInfo, chart, 建構函數拋錯而圖未畫出時vo.chart為null
-                vo.chartInfo = getChartOptInfo(opt)
+                //chartOpt, chartInfo, chart, 建構函數拋錯而圖未畫出時vo.chart為null
+                vo.chartOpt = { ...getChartOpt(opt) }
+                vo.chartInfo = getChartOptInfo({ chart: vo.chartOpt })
                 vo.chart = null
                 try {
                     vo.chart = trackResizeObserver(() => {
@@ -253,17 +272,21 @@ function genComponent(name, Highcharts) {
                     if (!vo.chart || !vo.isLive) {
                         vo.releaseChart()
                     }
-                }
 
-                //圖片非同步載入, 於載入完成時(setReflow被呼叫)同樣捕捉
-                let chart = vo.chart
-                if (chart && !chart.hasLoaded && typeof chart.setReflow === 'function') {
-                    let setReflow = chart.setReflow
-                    chart.setReflow = function() {
-                        return trackResizeObserver(() => {
-                            return setReflow.call(chart)
-                        }, ros, el)
+                    //尚未載入完成者, 其後才被呼叫之setReflow同樣捕捉; 圖表已釋放或已換新者不再建立偵測器(該圖不再使用, 建立後亦無從解除)
+                    let chart = vo.chart
+                    if (chart && !chart.hasLoaded && typeof chart.setReflow === 'function') {
+                        let setReflow = chart.setReflow
+                        chart.setReflow = function() {
+                            if (vo.chart !== chart) {
+                                return
+                            }
+                            return trackResizeObserver(() => {
+                                return setReflow.call(chart)
+                            }, ros, el)
+                        }
                     }
+
                 }
 
             },
@@ -322,7 +345,7 @@ function genComponent(name, Highcharts) {
             },
 
             /**
-             * 產生v-domresize之設定, 無圖表或reflow給false時為false(內部使用)
+             * 產生v-domresize之設定, 無可用圖表或reflow給false時為false(內部使用)
              *
              * event為'resize'只聽容器尺寸; sync於ResizeObserver回呼內(繪製前)發出使圖表於同一幀重繪; tolerancePixel為0使1px之變化亦發出;
              * throttle為100, 首次立即執行, 其後每100ms至多一次並保留最後一次; getSize以與Highcharts相同之方式量測容器; getBase為圖表目前尺寸, 故尺寸一致時不重繪;
@@ -330,7 +353,7 @@ function genComponent(name, Highcharts) {
              */
             genResizeOpt: function() {
                 let vo = this
-                if (!vo.chart || !vo.chartInfo.reflow) {
+                if (!isChartAlive(vo.chart) || !vo.chartInfo.reflow) {
                     return false
                 }
                 vo.resizeSeq = (vo.resizeSeq || 0) + 1
@@ -346,12 +369,12 @@ function genComponent(name, Highcharts) {
             },
 
             /**
-             * 取得圖表目前尺寸, 供v-domresize比較, options.chart.width、height固定之維度(見getChartOptInfo)不隨容器變化故回傳null(不比較), 尚無圖表時回傳null(內部使用)
+             * 取得圖表目前尺寸, 供v-domresize比較, options.chart.width、height固定之維度(見getChartOptInfo)不隨容器變化故回傳null(不比較), 無可用圖表時回傳null(內部使用)
              */
             getChartSize: function() {
                 let vo = this
                 let chart = vo.chart
-                if (!chart || !vo.chartInfo) {
+                if (!isChartAlive(chart)) {
                     return null
                 }
                 return {
@@ -367,7 +390,7 @@ function genComponent(name, Highcharts) {
                 let vo = this
 
                 //check
-                if (!vo.chart) {
+                if (!isChartAlive(vo.chart)) {
                     return
                 }
 
@@ -389,7 +412,7 @@ function genComponent(name, Highcharts) {
             /**
              * 依容器同步圖表尺寸(內部使用)
              *
-             * 是否同步一律依執行當下之狀態判斷: 延至下一幀執行者, 其間圖表可能已釋放、options可能改為不同步(chart.reflow給false)、容器可能已隱藏(寬或高為0, 此時setSize會改以Highcharts之預設寬600重繪);
+             * 是否同步一律依執行當下之狀態判斷: 延至下一幀執行者, 其間圖表可能已釋放或已被使用端自行銷毀(對其setSize會拋錯)、options可能改為不同步(chart.reflow給false)、容器可能已隱藏(寬或高為0, 此時setSize會改以Highcharts之預設寬600重繪);
              * 就地更新options時不取消已排定者: 若每次更新即取消, 逐幀更新options者之尺寸同步將一再順延而不執行
              */
             syncSize: function() {
@@ -397,7 +420,7 @@ function genComponent(name, Highcharts) {
 
                 //check
                 let chart = vo.chart
-                if (!chart || !vo.chartInfo.reflow) {
+                if (!isChartAlive(chart) || !vo.chartInfo.reflow) {
                     return
                 }
                 let { width, height } = getContainerSize(vo.$el)

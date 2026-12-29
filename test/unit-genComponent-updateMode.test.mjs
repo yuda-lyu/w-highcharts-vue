@@ -109,7 +109,7 @@ function mkEnv(opt = {}) {
                 calls.push(['setSize#' + this.id, ...args])
             },
             setReflow() {
-                new window.ResizeObserver(() => {}).observe(el)
+                new window.ResizeObserver(() => {}).observe(this.renderTo) //同Highcharts, 由this取容器
             },
         }
         charts.push(chart)
@@ -308,6 +308,14 @@ describe('genComponent: updateMode與重建', function() {
         assert.strictEqual(comp.props.updateMode.type, undefined)
     })
 
+    it('prop options宣告type為Object(非物件時Vue輸出型別警告), 預設為每次新建之空物件', function() {
+        let { comp } = mkEnv()
+        assert.strictEqual(comp.props.options.type, Object)
+        assert.deepStrictEqual(comp.props.options.default(), {})
+        let o = comp.props.options.default()
+        assert.ok(o !== comp.props.options.default())
+    })
+
     it('預設: options變更即重建(先disconnect舊圖之ResizeObserver再destroy, 再以cloneOptNoReflow(新設定)建新圖), 不呼叫chart.update', function() {
         let e = mkEnv({ options: { series: [{ data: [1] }] } })
         e.mount()
@@ -316,7 +324,7 @@ describe('genComponent: updateMode與重建', function() {
         e.change(nv, e.vm.options)
         assert.deepStrictEqual(e.calls, ['create#1', 'destroy#1', 'create#2'])
         assert.strictEqual(e.charts[0].destroyed, true)
-        assert.strictEqual(e.vm.chart, e.charts[1])
+        assert.ok(e.vm.chart === e.charts[1])
         assert.deepStrictEqual(e.charts[1].opt, { chart: { type: 'bar', reflow: false }, series: [{ data: [2] }] })
         assert.strictEqual(FakeRO.all.length, 2)
         assert.strictEqual(FakeRO.all[0].disconnected, true)
@@ -385,7 +393,7 @@ describe('genComponent: updateMode與重建', function() {
         let nv = { series: [{ data: [2] }] }
         e.change(nv, e.vm.options)
         assert.deepStrictEqual(e.calls, ['create#1', ['update#1', { chart: { reflow: false }, series: [{ data: [2] }] }, true, true]])
-        assert.strictEqual(e.vm.chart, e.charts[0])
+        assert.ok(e.vm.chart === e.charts[0])
         assert.strictEqual(FakeRO.all.length, 1)
         assert.strictEqual(FakeRO.all[0].disconnected, false)
         e.destroy()
@@ -455,7 +463,7 @@ describe('genComponent: updateMode與重建', function() {
         assert.ok(FakeRO.prototype.observe === FakeRO_observe)
         e.ctorFail.v = false
         e.change({ ok: 1 }, { bad: 1 })
-        assert.strictEqual(e.vm.chart, e.charts[1])
+        assert.ok(e.vm.chart === e.charts[1])
         assert.strictEqual(e.charts[1].destroyed, false)
     })
 
@@ -466,7 +474,7 @@ describe('genComponent: updateMode與重建', function() {
         assert.strictEqual(e.vm.chart, null)
         e.ctorFail.v = false
         e.change({ ok: 1 }, {})
-        assert.strictEqual(e.vm.chart, e.charts[0])
+        assert.ok(e.vm.chart === e.charts[0])
     })
 
     it('圖片非同步載入(建構函數回傳時chart.hasLoaded為false), 載入完成才呼叫setReflow所建立之ResizeObserver同樣被收集並於重建時disconnect', function() {
@@ -596,6 +604,126 @@ describe('genComponent: 尺寸同步依執行當下之狀態', function() {
         assert.deepStrictEqual(e.vm.getChartSize(), { width: 500, height: 300 })
         e.destroy()
         assert.strictEqual(e.vm.getChartSize(), null)
+    })
+
+    it('圖表已被使用端自行銷毀(chart.destroy): 已排定之同步不執行, 其後容器尺寸改變不同步亦不排定, 供比較之尺寸為null', function() {
+        let p = mkEnv({ options: pct() })
+        p.mount()
+        p.vm.onDomResize()
+        assert.strictEqual(raf.size(), 1)
+        p.charts[0].destroy()
+        raf.flush()
+        assert.deepStrictEqual(setSizes(p), [])
+        p.vm.onDomResize()
+        assert.strictEqual(raf.size(), 0)
+        assert.strictEqual(p.vm.getChartSize(), null)
+
+        let e = mkEnv()
+        e.mount()
+        e.charts[0].destroy()
+        e.vm.onDomResize()
+        e.vm.syncSize()
+        assert.deepStrictEqual(setSizes(e), [])
+        assert.strictEqual(e.vm.getChartSize(), null)
+    })
+
+    it('使用端於chart.events.load內自行銷毀圖表: 不偵測容器尺寸(resizeOpt為false), 其後設定變更可重建並恢復偵測', function() {
+        let kill = true
+        let onLoad = (chart) => {
+            if (kill) {
+                chart.destroy()
+            }
+        }
+        let e = mkEnv({ onLoad })
+        e.mount()
+        assert.strictEqual(e.vm.resizeOpt, false)
+        kill = false
+        assert.throws(() => e.change({ a: 1 }, { a: 0 }), /already destroyed/) //舊圖銷毀之錯誤照常往外拋
+        assert.ok(e.vm.chart === e.charts[1])
+        assert.ok(e.vm.resizeOpt)
+    })
+
+})
+
+
+describe('genComponent: updateMode為update時尺寸資訊依合併後之設定', function() {
+
+    let winOld
+    before(function() {
+        winOld = global.window
+    })
+    after(function() {
+        global.window = winOld
+    })
+    beforeEach(function() {
+        FakeRO.all = []
+        global.window = { ResizeObserver: FakeRO, cancelAnimationFrame: () => {} }
+    })
+    let info = (reflow, fixedWidth, fixedHeight, heightByWidth) => ({ reflow, fixedWidth, fixedHeight, heightByWidth })
+
+    //chart.update為合併, 省略之鍵沿用舊值(README〈Why chart.update is not the default〉第1點)
+    it('新設定省略chart或其width、height、reflow: 沿用先前之值, 不恢復已停用之容器尺寸同步', function() {
+        let first = { chart: { width: 400, height: '60%', reflow: false } }
+        for (let nv of [{ series: [{ data: [1] }] }, { chart: {} }, { chart: { type: 'bar' } }, { chart: 'abc' }, { chart: null }, 'abc', null]) {
+            let e = mkEnv({ options: first, updateMode: 'update' })
+            e.mount()
+            e.change(nv, first)
+            assert.deepStrictEqual(e.vm.chartInfo, info(false, true, true, true), JSON.stringify(nv))
+            assert.strictEqual(e.vm.resizeOpt, false, JSON.stringify(nv))
+            assert.deepStrictEqual(e.vm.getChartSize(), { width: null, height: null }, JSON.stringify(nv))
+            assert.strictEqual(e.calls.at(-1)[0], 'update#1')
+        }
+    })
+
+    it('明給之鍵(含null、undefined)覆寫先前之值, 其餘鍵不受影響; 連續多次更新逐次累積', function() {
+        let steps = [
+            [{ chart: { reflow: true } }, info(true, true, true, true)],
+            [{ chart: { width: null } }, info(true, false, true, true)],
+            [{ chart: { height: 200 } }, info(true, false, true, false)],
+            [{ series: [] }, info(true, false, true, false)],
+            [{ chart: { height: undefined } }, info(true, false, false, false)],
+            [{ chart: { width: 300, reflow: false } }, info(false, true, false, false)],
+            [{ chart: { width: undefined, reflow: undefined } }, info(true, false, false, false)],
+        ]
+        let ov = { chart: { width: 400, height: '60%', reflow: false } }
+        let e = mkEnv({ options: ov, updateMode: 'update' })
+        e.mount()
+        steps.forEach(([nv, want], i) => {
+            e.change(nv, ov)
+            assert.deepStrictEqual(e.vm.chartInfo, want, `第${i + 1}次`)
+            assert.strictEqual(Boolean(e.vm.resizeOpt), want.reflow, `第${i + 1}次`)
+            ov = nv
+        })
+        assert.strictEqual(e.charts.length, 1)
+    })
+
+    it('就地更新拋錯者亦依合併後之設定(Highcharts拋錯前已將新設定之chart併入圖表)', function() {
+        let e = mkEnv({ options: { chart: { width: 400 } }, updateMode: 'update' })
+        e.mount()
+        e.fail.update = true
+        assert.throws(() => e.change({ chart: { height: 200 } }, {}), /update fail/)
+        assert.deepStrictEqual(e.vm.chartInfo, info(true, true, true, false))
+    })
+
+    it('重建者只依新設定, 不沿用; 其後之就地更新自重建之設定起算', function() {
+        let e = mkEnv({ options: { chart: { width: 400, reflow: false } }, updateMode: 'update' })
+        e.mount()
+        e.vm.updateMode = 'rebuild'
+        e.change({ chart: { height: 200 } }, {})
+        assert.deepStrictEqual(e.vm.chartInfo, info(true, false, true, false))
+        e.vm.updateMode = 'update'
+        e.change({ a: 1 }, {})
+        assert.deepStrictEqual(e.vm.chartInfo, info(true, false, true, false))
+    })
+
+    it('不改動使用端傳入之設定物件', function() {
+        let first = { chart: { width: 400 } }
+        let second = { chart: { reflow: false } }
+        let e = mkEnv({ options: first, updateMode: 'update' })
+        e.mount()
+        e.change(second, first)
+        e.change({ chart: { height: 100 } }, second)
+        assert.deepStrictEqual([first, second], [{ chart: { width: 400 } }, { chart: { reflow: false } }])
     })
 
 })
@@ -767,6 +895,80 @@ describe('genComponent: 建圖、更新、銷毀中途拋錯或組件已銷毀',
         e.ctorFail.v = false
         e.change({ a: 2 }, { a: 1 })
         assert.ok(e.vm.resizeOpt)
+    })
+
+    //Highcharts銷毀圖表時若chart.events.destroy拋錯, 該圖仍留在Highcharts.charts, 其圖片到達後照樣呼叫setReflow
+    it('圖片到達前圖表已釋放或已換新: 舊圖其後之setReflow不再建立ResizeObserver, 新圖者照常收集', function() {
+        for (let destroyFail of [false, true]) {
+            FakeRO.all = []
+            let e = mkEnv({ hasLoaded: false })
+            let run = (fn) => (destroyFail ? assert.throws(fn, /destroy fail/) : fn())
+            e.mount()
+            e.fail.destroy = destroyFail
+            run(() => e.change({ a: 1 }, { a: 0 }))
+            assert.ok(e.vm.chart === e.charts[1])
+            e.charts[0].setReflow()
+            assert.strictEqual(FakeRO.all.length, 0, `重建, 銷毀拋錯:${destroyFail}`)
+            e.charts[1].setReflow()
+            assert.strictEqual(FakeRO.all.length, 1)
+            assert.strictEqual(alive(), 1)
+            run(() => e.destroy())
+            assert.strictEqual(alive(), 0)
+            e.charts[1].setReflow()
+            assert.strictEqual(FakeRO.all.length, 1, `銷毀組件, 銷毀拋錯:${destroyFail}`)
+        }
+    })
+
+    //onload因回呼拋錯而中斷者chart.hasLoaded未設, 其後有圖片載入完成即再次onload
+    it('圖已畫出而回呼拋錯且尚未載入完成: 其後才呼叫之setReflow所建立之ResizeObserver同樣收集, 於重建與銷毀時disconnect', function() {
+        let e = mkEnv({ hasLoaded: false })
+        e.fail.load = true
+        assert.throws(() => e.mount(), /load fail/)
+        e.charts[0].setReflow()
+        assert.strictEqual(alive(), 1)
+        assert.throws(() => e.change({ a: 1 }, { a: 0 }), /load fail/)
+        assert.strictEqual(alive(), 0)
+        e.charts[1].setReflow()
+        assert.strictEqual(alive(), 1)
+        e.destroy()
+        assert.strictEqual(alive(), 0)
+        assert.strictEqual(FakeRO.all.length, 2)
+        assert.ok(FakeRO.prototype.observe === FakeRO_observe)
+    })
+
+    it('目前無可用圖表(建圖失敗或已被使用端自行銷毀)時, 內容相同之新物件亦重建, rebuild與update皆然; 恢復後照常略過', function() {
+        let mk = () => ({ series: [{ data: [1, 2] }] })
+        for (let um of ['rebuild', 'update']) {
+
+            //初建失敗, 以相同內容重試: 仍失敗者照常拋錯, 成功即恢復
+            let e = mkEnv({ options: mk(), updateMode: um })
+            e.ctorFail.v = true
+            assert.throws(() => e.mount(), /ctor fail/)
+            assert.throws(() => e.change(mk(), mk()), /ctor fail/, um)
+            e.ctorFail.v = false
+            e.change(mk(), mk())
+            assert.deepStrictEqual(e.calls, ['create#1'], um)
+            assert.ok(e.vm.chart === e.charts[0])
+            assert.ok(e.vm.resizeOpt)
+            e.change(mk(), mk())
+            assert.deepStrictEqual(e.calls, ['create#1'], um)
+
+            //已被自行銷毀
+            e.charts[0].destroy()
+            assert.throws(() => e.change(mk(), mk()), /already destroyed/, um)
+            assert.ok(e.vm.chart === e.charts[1])
+            e.change(mk(), mk())
+            assert.strictEqual(e.charts.length, 2, um)
+        }
+    })
+
+    it('尚未掛載或已銷毀之組件: 內容相同之新物件亦不建圖', function() {
+        let e = mkEnv()
+        e.change({ a: 1 }, { a: 1 })
+        e.mount()
+        e.destroy()
+        e.change({ a: 1 }, { a: 1 })
+        assert.deepStrictEqual(e.calls, ['create#1', 'destroy#1'])
     })
 
     it('某一ResizeObserver之disconnect拋錯時, 圖表仍銷毀', function() {

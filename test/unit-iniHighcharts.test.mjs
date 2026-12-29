@@ -91,4 +91,40 @@ describe('iniHighcharts', function() {
         assert.deepEqual(r, { err: 'mount fail', heart: 'function', animation: false, mounted: true })
     })
 
+    //規則帳本R09第2點; 以不同查詢字串載入同一模組檔, 得兩份各自獨立之模組實例, 而highcharts仍為同一物件
+    it('兩份本套件共用同一highcharts: 第二份不重新初始化, 使用端於其間之setOptions不被蓋掉; 標記不可列舉', function() {
+        let r = run(`
+            ${fakeWindow(0)}
+            let { default: ini1 } = await import('./src/js/iniHighcharts.mjs')
+            let { default: ini2 } = await import('./src/js/iniHighcharts.mjs?copy=2')
+            let H = ini1()
+            let names = Object.keys(H).filter((k) => k.includes('inited')).length + Object.getOwnPropertySymbols(H).filter((s) => Object.prototype.propertyIsEnumerable.call(H, s)).length
+            H.setOptions({ plotOptions: { series: { animation: true } }, lang: { loading: 'custom' } })
+            let same = ini2() === H
+            let mark = H[Symbol.for('w-highcharts-vue.inited')] //鍵名為各版本之共同約定, 改名即與他版互不相識
+            console.log(JSON.stringify({ twoCopies: ini1 !== ini2, same, animation: H.getOptions().plotOptions.series.animation, loading: H.getOptions().lang.loading, names, mark }))
+        `)
+        assert.deepEqual(r, { twoCopies: true, same: true, animation: true, loading: 'custom', names: 0, mark: true })
+    })
+
+    it('兩份本套件共用同一highcharts而第一份初始化中途拋錯: 不留標記, 第二份仍完整初始化', function() {
+        let r = run(`
+            ${fakeWindow(1)}
+            let { default: ini1 } = await import('./src/js/iniHighcharts.mjs')
+            let { default: ini2 } = await import('./src/js/iniHighcharts.mjs?copy=2')
+            let err = null
+            try {
+                ini1()
+            }
+            catch (e) {
+                err = e.message
+            }
+            let H = ini2()
+            H.setOptions({ plotOptions: { series: { animation: true } } })
+            ini1()
+            console.log(JSON.stringify({ err, heart: typeof H.SVGRenderer.prototype.symbols.heart, mounted: window.Highcharts === H, animation: H.getOptions().plotOptions.series.animation }))
+        `)
+        assert.deepEqual(r, { err: 'mount fail', heart: 'function', mounted: true, animation: true })
+    })
+
 })

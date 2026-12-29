@@ -1,5 +1,5 @@
-import get from 'lodash-es/get.js'
 import isstr from 'wsemi/src/isstr.mjs'
+import getChartOpt from './getChartOpt.mjs'
 
 
 /**
@@ -9,6 +9,7 @@ import isstr from 'wsemi/src/isstr.mjs'
  * fixedWidth/fixedHeight: Highcharts採用options.chart.width/height而不使用容器該維度之尺寸時為true；判準與Highcharts之Chart.getChartSize(highstock.src.js:36204-36227)相同，
  * 故其不採用之值(null、undefined、空字串、NaN、0，以及無法解析為數值之高度字串如'abc%')皆為false，該維度隨容器變化
  * heightByWidth: options.chart.height為Highcharts採用之百分比字串(例如'60%')時為true，高度隨寬度變化
+ * 非物件之options或options.chart視為未給(見getChartOpt)
  *
  * @param {Object} [options={}] 輸入Highcharts設定物件，預設{}
  * @returns {Object} 回傳物件{reflow,fixedWidth,fixedHeight,heightByWidth}
@@ -23,12 +24,12 @@ import isstr from 'wsemi/src/isstr.mjs'
  */
 function getChartOptInfo(options = {}) {
 
-    //reflow
-    let reflow = get(options, 'chart.reflow', true) !== false
+    //chart, width, height, 非物件之options或chart視為未給, 與傳入Highcharts者(cloneOptNoReflow)同一判定
+    let chart = getChartOpt(options)
+    let { width, height } = chart
 
-    //width, height
-    let width = get(options, 'chart.width', null)
-    let height = get(options, 'chart.height', null)
+    //reflow
+    let reflow = chart.reflow !== false
 
     //fixedWidth, 同Highcharts之widthOption || containerBox.width
     let fixedWidth = Boolean(width)

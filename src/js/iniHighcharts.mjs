@@ -9,12 +9,14 @@ import iniMarkers from 'w-highcharts/src/iniMarkers.mjs'
 import getDefOpt from 'w-highcharts/src/getDefOpt.mjs'
 
 
-let inited = false
+//keyInited, 已完成初始化之標記, 記於Highcharts物件上(不可列舉), 以Symbol.for取得故各份本套件皆為同一鍵
+let keyInited = Symbol.for('w-highcharts-vue.inited')
 
 
 /**
  * 初始化Highcharts, 掛載各擴充模組, 並註冊w-highcharts之擴充標記與預設設定
  * 因WHighchartsVue與WHighstockVue皆須使用, 且共用同一Highcharts實體, 故僅首次呼叫時進行初始化; 初始化中途拋錯者不算完成, 下次呼叫重新初始化
+ * 是否已初始化記於Highcharts物件而非本模組: 同一頁有兩份本套件而共用同一highcharts時, 第二份亦略過, 不以預設設定蓋掉使用端於其間以Highcharts.setOptions所給者
  *
  * 載入時無window.document之環境(例如伺服器端), highcharts匯出者為工廠函數而非Highcharts物件, 無從初始化, 故原樣回傳而不拋錯, 由genComponent回傳最小組件
  *
@@ -22,8 +24,8 @@ let inited = false
  */
 function iniHighcharts() {
 
-    //inited, 已初始化就直接回傳
-    if (inited) {
+    //check, 已初始化就直接回傳
+    if (Highcharts[keyInited]) {
         return Highcharts
     }
 
@@ -49,8 +51,8 @@ function iniHighcharts() {
     //setOptions
     Highcharts.setOptions(getDefOpt())
 
-    //inited, 全部完成後才設定
-    inited = true
+    //keyInited, 全部完成後才標記, 以defineProperty設定者預設為不可列舉
+    Object.defineProperty(Highcharts, keyInited, { value: true })
 
     return Highcharts
 }

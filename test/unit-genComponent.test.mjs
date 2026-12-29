@@ -2,6 +2,7 @@ import assert from 'assert'
 import getContainerSize from '../src/js/getContainerSize.mjs'
 import getChartOptInfo from '../src/js/getChartOptInfo.mjs'
 import cloneOptNoReflow from '../src/js/cloneOptNoReflow.mjs'
+import getChartOpt from '../src/js/getChartOpt.mjs'
 
 
 describe('getContainerSize', function() {
@@ -128,6 +129,24 @@ describe('cloneOptNoReflow', function() {
         for (let v of ['abc', 1, true, [1, 2], () => 1]) {
             assert.deepStrictEqual(cloneOptNoReflow(v), { chart: { reflow: false } }, String(v))
         }
+    })
+
+    //規則帳本R08第1點: 無效之options、chart視為未給, 尺寸同步所依據者須與傳入Highcharts者一致
+    it('非物件而自帶chart屬性之設定(函數、陣列), 與自帶寬高之非物件chart: 尺寸資訊與傳入Highcharts者皆視為未給', function() {
+        let chart = { width: 500, height: '60%', reflow: false }
+        let fn = Object.assign(() => 1, { chart })
+        let arr = Object.assign([1, 2], { chart })
+        let none = { reflow: true, fixedWidth: false, fixedHeight: false, heightByWidth: false }
+        for (let v of [fn, arr, { chart: Object.assign(() => 1, chart) }, { chart: Object.assign([1], chart) }]) {
+            assert.deepStrictEqual(getChartOpt(v), {})
+            assert.deepStrictEqual(getChartOptInfo(v), none)
+            assert.deepStrictEqual(cloneOptNoReflow(v), { chart: { reflow: false } })
+        }
+
+        //對照: 同一chart置於物件內者採用
+        assert.ok(getChartOpt({ chart }) === chart)
+        assert.deepStrictEqual(getChartOptInfo({ chart }), { reflow: false, fixedWidth: true, fixedHeight: true, heightByWidth: true })
+        assert.deepStrictEqual(cloneOptNoReflow({ chart }), { chart: { width: 500, height: '60%', reflow: false } })
     })
 
     it('非物件之chart(字串、數字、陣列)視為未給, 不展開為數字索引鍵, 其餘設定保留', function() {

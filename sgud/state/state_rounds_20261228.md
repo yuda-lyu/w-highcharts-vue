@@ -17,3 +17,12 @@
 - 版本號與發布:未改版(`package.json` version 1.0.29),由主控發布;破壞性變更紀錄:預設由就地更新改回重建(1.0.23~1.0.29 之行為承諾「保留圖例顯隱、縮放等使用者狀態」作廢,需要者改給`updateMode="update"`),取用`$refs.xxx.chart`者須每次取最新(重建會更換圖表實例)
 - 使用端使用端需重建 dist 並重跑其 e2e 以確認 12 案回到標準圖(未在使用端實測;本套件以 w-geo-vue 型設定 8 場景證明)
 - `package.json`新增 devDependency `w-package-tools-e2e ^1.0.14`(供真瀏覽器 e2e;npm install 順帶使`package-lock.json`大幅增加,並使`package.json`末尾多一換行)
+
+## hv1739一段(2026-12-29搬出)
+
+### hv1739(2026-12-28)外審發現之修正
+
+- 修正:尺寸同步改依執行當下狀態(R07)、建圖/更新/銷毀中途拋錯或組件已銷毀時之資源與偵測狀態(R07)、偵測器只收集觀察本圖容器者(R03)、無效之`options`/`chart`/寬高視為未給(R08)、初始化於無window環境與中途失敗(R09);文件載明內容比較之界限(R01).
+- 驗證:`npm test` 190 passing、0 failing、0 pending;改前原始碼上新增案 27 紅;新舊對拍有效輸入 0 差異.
+- 主控驗收補修(同日):以真瀏覽器隨機操作(資料、寬高、`reflow`、隱藏、`updateMode`、重掛、無效設定、外部銷毀)與原生 Highcharts 新建之圖逐步比對,找出三處既有缺口並修正——`'update'`模式遇已被自行銷毀之圖不恢復、建圖失敗之半成品留在`Highcharts.charts`、`chart.events.load`拋錯後圖不受組件管理(R07 第3、5、6點).修正後 6 組種子皆無不符;新增程式碼 10 種改壞皆被測試擋下;`npm test` 194 passing、0 failing、0 pending.
+- 不建像素標準圖,無標準圖變動;`dist`、`docs`未重建(由發布流程產生).
