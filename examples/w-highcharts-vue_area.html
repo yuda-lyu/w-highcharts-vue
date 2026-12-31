@@ -240,26 +240,6 @@
             subtitle: {
               text: "Population Pyramids of the World from 1950 to 2100"
             },
-            accessibility: {
-              point: {
-                descriptionFormatter: function(point) {
-                  let index = point.index + 1;
-                  let category = point.category;
-                  let val = Math.abs(point.y);
-                  let series = point.series.name;
-                  return (
-                    index +
-                    ", Age " +
-                    category +
-                    ", " +
-                    val +
-                    "%. " +
-                    series +
-                    "."
-                  );
-                }
-              }
-            },
             xAxis: [
               {
                 categories: [
@@ -288,9 +268,6 @@
                 reversed: false,
                 labels: {
                   step: 1
-                },
-                accessibility: {
-                  description: "Age (male)"
                 }
               },
               {
@@ -323,9 +300,6 @@
                 linkedTo: 0,
                 labels: {
                   step: 1
-                },
-                accessibility: {
-                  description: "Age (female)"
                 }
               }
             ],
@@ -337,10 +311,6 @@
                 formatter: function() {
                   return Math.abs(this.value) + "%";
                 }
-              },
-              accessibility: {
-                description: "Percentage population",
-                rangeDescription: "Range: 0 to 5%"
               }
             },
             plotOptions: {
@@ -431,11 +401,6 @@
             },
             tooltip: {
               pointFormat: "{series.name}: <b>{point.percentage:.1f}%</b>"
-            },
-            accessibility: {
-              point: {
-                valueSuffix: "%"
-              }
             },
             plotOptions: {
               pie: {
@@ -617,25 +582,7 @@
                   color: "#000000"
                 }
               }
-            ],
-            responsive: {
-              rules: [
-                {
-                  condition: {
-                    maxWidth: 500
-                  },
-                  chartOptions: {
-                    yAxis: {
-                      labels: {
-                        formatter: function() {
-                          return this.value.charAt(0);
-                        }
-                      }
-                    }
-                  }
-                }
-              ]
-            }
+            ]
           },
           options6: {
             chart: {
