@@ -214,17 +214,6 @@ export default {
                     subtitle: {
                         text: 'Population Pyramids of the World from 1950 to 2100'
                     },
-                    accessibility: {
-                        point: {
-                            descriptionFormatter: function (point) {
-                                let index = point.index + 1
-                                let category = point.category
-                                let val = Math.abs(point.y)
-                                let series = point.series.name
-                                return index + ', Age ' + category + ', ' + val + '%. ' + series + '.'
-                            }
-                        }
-                    },
                     xAxis: [
                         {
                             categories: [
@@ -237,9 +226,6 @@ export default {
                             reversed: false,
                             labels: {
                                 step: 1
-                            },
-                            accessibility: {
-                                description: 'Age (male)'
                             }
                         },
                         { // mirror axis on right side
@@ -255,9 +241,6 @@ export default {
                             linkedTo: 0,
                             labels: {
                                 step: 1
-                            },
-                            accessibility: {
-                                description: 'Age (female)'
                             }
                         }
                     ],
@@ -269,10 +252,6 @@ export default {
                             formatter: function () {
                                 return Math.abs(this.value) + '%'
                             }
-                        },
-                        accessibility: {
-                            description: 'Percentage population',
-                            rangeDescription: 'Range: 0 to 5%'
                         }
                     },
                     plotOptions: {
@@ -321,11 +300,6 @@ export default {
                     },
                     tooltip: {
                         pointFormat: '{series.name}: <b>{point.percentage:.1f}%</b>'
-                    },
-                    accessibility: {
-                        point: {
-                            valueSuffix: '%'
-                        }
                     },
                     plotOptions: {
                         pie: {
@@ -417,23 +391,7 @@ export default {
                             enabled: true,
                             color: '#000000'
                         }
-                    }],
-                    responsive: {
-                        rules: [{
-                            condition: {
-                                maxWidth: 500
-                            },
-                            chartOptions: {
-                                yAxis: {
-                                    labels: {
-                                        formatter: function () {
-                                            return this.value.charAt(0)
-                                        }
-                                    }
-                                }
-                            }
-                        }]
-                    }
+                    }]
                 },
                 'options6': {
                     chart: {

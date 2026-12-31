@@ -936,6 +936,72 @@ describe('e2e-rebuild-resource：重建不累積資源且不改變外觀與尺�
         await context.close()
     })
 
+    //changeToScalar, 圖已建成後options改給字串、數字、布林值, 回傳各值之結果: same為圖表是否仍為同一個, now為其後之標題與數列, 並附原圖(before)與以{}新建者(empty)供對照
+    let changeToScalar = (page, mode) => page.evaluate(async (mode) => {
+        let T = window.T
+        let look = (m) => ({ title: m.inner.chart.options.title.text, series: m.inner.chart.series.map((s) => [s.name, s.points.map((p) => p.y)]) })
+        let out = { empty: look(await T.mount({}, { mode })), rs: [] }
+        for (let v of ['abc', 1, true]) {
+            T.errs.length = 0
+            let m = await T.mount(T.base({}, { title: { text: 'A' }, series: [{ name: 's1', data: [1, 3, 2, 4] }] }), { mode })
+            let c = m.inner.chart
+            let before = look(m)
+            m.vm.opts = v
+            await T.sleep(50)
+            out.rs.push({ v, same: m.inner.chart === c, before, now: look(m), nErr: T.errs.length })
+        }
+        return out
+    }, mode)
+    let lookA = { title: 'A', series: [['s1', [1, 3, 2, 4]]] }
+
+    it('options改給字串、數字、布林值, updateMode未給或為rebuild: 重建為空圖表, 與以{}新建者相同', async function() {
+        for (let mode of [undefined, 'rebuild']) {
+            let { page, context } = await openT()
+            let { empty, rs } = await changeToScalar(page, mode)
+            assert.deepStrictEqual(empty.series, [])
+            assert.notStrictEqual(empty.title, 'A')
+            assert.deepStrictEqual(rs, ['abc', 1, true].map((v) => ({ v, same: false, before: lookA, now: empty, nErr: 0 })), String(mode))
+            await context.close()
+        }
+    })
+
+    it('options改給字串、數字、布林值, updateMode為update: 就地更新而保留原圖', async function() {
+        let { page, context } = await openT()
+        let { rs } = await changeToScalar(page, 'update')
+        assert.deepStrictEqual(rs, ['abc', 1, true].map((v) => ({ v, same: true, before: lookA, now: lookA, nErr: 0 })))
+        await context.close()
+    })
+
+    it('options與其chart只認自有鍵: 來自原型之鍵視為未給, 與直接使用Highcharts相同', async function() {
+        let { page, context, logs } = await openT()
+        let r = await page.evaluate(async () => {
+            let T = window.T
+            let mk = {
+                原型之chart設定: () => T.base({}, { chart: Object.create({ width: 300, height: 200 }) }),
+                自有之chart設定: () => T.base({}, { chart: { width: 300, height: 200 } }),
+                原型之數列: () => Object.create({ series: [{ data: [1, 2] }] }),
+            }
+            let look = (c) => [c.chartWidth, c.chartHeight, c.series.length]
+            let out = {}
+            for (let k of Object.keys(mk)) {
+                let m = await T.mount(mk[k](), { width: 600, height: 350 })
+                let c0 = window.Highcharts.chart(window.HCT.mkDiv(600, 350), mk[k]())
+                out[k] = { 元件: look(m.inner.chart), 直接: look(c0) }
+                m.box.style.width = '500px'
+                await T.sleep(150)
+                out[k].容器變窄後 = m.inner.chart.chartWidth
+            }
+            return out
+        })
+        assert.deepStrictEqual(r, {
+            原型之chart設定: { 元件: [600, 350, 1], 直接: [600, 350, 1], 容器變窄後: 500 },
+            自有之chart設定: { 元件: [300, 200, 1], 直接: [300, 200, 1], 容器變窄後: 300 },
+            原型之數列: { 元件: [600, 350, 0], 直接: [600, 350, 0], 容器變窄後: 500 },
+        })
+        assert.deepStrictEqual(logs, [])
+        await context.close()
+    })
+
     it('chart.width、height為Highcharts不採用之值(空字串、NaN、0、無法解析之高度字串)時跟隨容器, 有效值照常固定或依比例', async function() {
         let { page, context, logs } = await openT()
         let r = await page.evaluate(async () => {

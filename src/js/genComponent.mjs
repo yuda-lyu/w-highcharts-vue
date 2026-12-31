@@ -269,11 +269,9 @@ function genComponent(name, Highcharts) {
                     else if (built) {
                         discardHalfChart(Highcharts, built)
                     }
-                    if (!vo.chart || !vo.isLive) {
-                        vo.releaseChart()
-                    }
 
-                    //尚未載入完成者, 其後才被呼叫之setReflow同樣捕捉; 圖表已釋放或已換新者不再建立偵測器(該圖不再使用, 建立後亦無從解除)
+                    //尚未載入完成者, 其後才被呼叫之setReflow同樣捕捉; 圖表已釋放或已換新者不再建立偵測器(該圖不再使用, 建立後亦無從解除);
+                    //須先於下方之釋放: 組件已銷毀而圖表銷毀拋錯者仍留在Highcharts.charts, 圖片到達後照樣呼叫
                     let chart = vo.chart
                     if (chart && !chart.hasLoaded && typeof chart.setReflow === 'function') {
                         let setReflow = chart.setReflow
@@ -285,6 +283,10 @@ function genComponent(name, Highcharts) {
                                 return setReflow.call(chart)
                             }, ros, el)
                         }
+                    }
+
+                    if (!vo.chart || !vo.isLive) {
+                        vo.releaseChart()
                     }
 
                 }

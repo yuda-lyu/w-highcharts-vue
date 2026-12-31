@@ -40,9 +40,9 @@
 
 ## R03 ResizeObserver捕捉與解除
 
-**規則**:Highcharts每建一圖於onload無條件`new ResizeObserver`且不解除(`highstock.src.js:36551-36559`、`:37262`),本元件以`src/js/trackResizeObserver.mjs`於建圖期間暫時包裝`ResizeObserver.prototype.observe`,只收集觀察本圖容器(`vm.$el`)之實例,於下次重建前與組件銷毀時`disconnect()`;不替換`window.ResizeObserver`本身,使用端於建圖期間之回呼(如`chart.events.load`)內另建而觀察其他元素之偵測器不得收集(界限:觀察圖表容器本身者無從與Highcharts所建者區分,仍隨圖解除);建構函數結束時`chart.hasLoaded`尚未為true者(含非同步載入圖片,以及`chart.events.load`、`render`拋錯使載入中斷而其後有圖片載入完成者;建構函數拋錯但圖仍由組件管理者亦同),於圖實例包裝`setReflow`使其後建立之偵測器同樣被收集;包裝於執行當下查該圖是否仍為組件之現行圖表,已釋放或已換新者不建立偵測器(正常銷毀後Highcharts不再呼叫;`chart.events.destroy`拋錯者仍留在`Highcharts.charts`,圖片到達後仍會呼叫);重建先disconnect再destroy.
+**規則**:Highcharts每建一圖於onload無條件`new ResizeObserver`且不解除(`highstock.src.js:36551-36559`、`:37262`),本元件以`src/js/trackResizeObserver.mjs`於建圖期間暫時包裝`ResizeObserver.prototype.observe`,只收集觀察本圖容器(`vm.$el`)之實例,於下次重建前與組件銷毀時`disconnect()`;不替換`window.ResizeObserver`本身,使用端於建圖期間之回呼(如`chart.events.load`)內另建而觀察其他元素之偵測器不得收集(界限:觀察圖表容器本身者無從與Highcharts所建者區分,仍隨圖解除);建構函數結束時`chart.hasLoaded`尚未為true者(含非同步載入圖片,以及`chart.events.load`、`render`拋錯使載入中斷而其後有圖片載入完成者;建構函數拋錯但圖仍由組件管理者亦同),於圖實例包裝`setReflow`使其後建立之偵測器同樣被收集;包裝於執行當下查該圖是否仍為組件之現行圖表,已釋放或已換新者不建立偵測器(正常銷毀後Highcharts不再呼叫;`chart.events.destroy`拋錯者仍留在`Highcharts.charts`,圖片到達後仍會呼叫);包裝須先於建圖結束時之釋放(建圖期間組件已銷毀者):釋放拋錯即離開該段,其後之敘述不會執行;重建先disconnect再destroy.
 **盤點指令**:`Grep "ResizeObserver" src/` → 預期僅`trackResizeObserver.mjs`(包裝)與`genComponent.mjs`(收集/解除);`Grep "trackResizeObserver\(" src/js/genComponent.mjs` → 2處(建構函數、`setReflow`包裝)
-**測試**:`test/unit-genComponent-updateMode.test.mjs`(假ResizeObserver:只收集觀察容器者、引數與回傳值原樣轉交、巢狀、還原、拋錯還原、重建N次存活1個、非同步載入、圖片到達前已釋放或已換新、回呼拋錯後才載入完成)、`test/e2e-rebuild-resource.test.mjs`(真瀏覽器:重建30次後存活ResizeObserver數與存活`Highcharts.Chart`物件數不增長,含Highstock與含圖片之圖;銷毀後與掛載前相同;使用端於load內另建之偵測器於重建與銷毀後仍有效;圖片以扣住回應再放行造出較晚到達:舊圖已釋放而`events.destroy`拋錯、`load`/`render`拋錯後再次載入)
+**測試**:`test/unit-genComponent-updateMode.test.mjs`(假ResizeObserver:只收集觀察容器者、引數與回傳值原樣轉交、巢狀、還原、拋錯還原、重建N次存活1個、非同步載入、圖片到達前已釋放或已換新、建圖期間組件已銷毀而圖表銷毀拋錯與否、回呼拋錯後才載入完成)、`test/e2e-rebuild-resource.test.mjs`(真瀏覽器:重建30次後存活ResizeObserver數與存活`Highcharts.Chart`物件數不增長,含Highstock與含圖片之圖;銷毀後與掛載前相同;使用端於load內另建之偵測器於重建與銷毀後仍有效;圖片以扣住回應再放行造出較晚到達:舊圖已釋放而`events.destroy`拋錯、`load`/`render`拋錯後再次載入)
 
 ## R04 重建不改變外觀與尺寸行為
 
@@ -101,11 +101,12 @@
 ## R08 無效之options、chart與寬高
 
 **規則**(依跨套件規格〈輸入參數之檢測機制〉:給了而無效者視同未給):
-1. `options`非物件者視為`{}`,`options.chart`非物件者視為未給(不展開字串或陣列;自帶`chart`屬性之函數亦同),皆不拋錯.單一判定為`getChartOpt`,傳入Highcharts者(`cloneOptNoReflow`)與尺寸同步所依據者(`getChartOptInfo`、`genComponent`之`chartOpt`)共用,兩者不得各自判定.Vue之型別警告照常輸出:兩元件與其內之繪圖組件之`options`皆宣告`type: Object`.
+1. `options`非物件者視為`{}`,`options.chart`非物件者視為未給(不展開字串或陣列;自帶`chart`屬性之函數亦同),皆不拋錯.單一判定為`getChartOpt`,傳入Highcharts者(`cloneOptNoReflow`)與尺寸同步所依據者(`getChartOptInfo`、`genComponent`之`chartOpt`)共用,兩者不得各自判定.Vue之型別警告照常輸出:兩元件與其內之繪圖組件之`options`皆宣告`type: Object`.視為`{}`之結果依`updateMode`而異:`'rebuild'`畫出空圖表,`'update'`為合併空設定而保留原圖.
+1-1. 只認`options`與`options.chart`之自有鍵,來自原型者視為未給:Highcharts合併設定時只讀自有鍵,元件另認原型上之鍵則尺寸同步所依據者與圖表實際採用者不一致.
 2. `getChartOptInfo`之`fixedWidth`、`fixedHeight`與Highcharts之`getChartSize`(`highstock.src.js:36204-36227`)採用判準相同:寬為truthy、高經`parseFloat`後非0且非NaN者才視為固定;`null`、空字串、`NaN`、0與無法解析之高度字串隨容器變化.`heightByWidth`另須以`%`結尾.
 3. 界限:負數、`Infinity`等Highcharts照樣採用之值不另攔截,繪製結果同直接使用Highcharts.
 **盤點指令**:`Grep "chart\.(width|height|reflow)" src/js` → 程式碼列僅`getChartOptInfo.mjs`(其餘為註解);`Grep "isobj" src/js` → 僅`getChartOpt.mjs`、`cloneOptNoReflow.mjs`(後者只判定頂層是否複製);`Grep "getChartOpt\(" src/js` → 定義1處、使用4處(`cloneOptNoReflow`、`getChartOptInfo`、`genComponent`之建圖與就地更新);`Grep "type: Object" src/` → 3處(兩元件、`genComponent`)
-**測試**:`test/unit-genComponent.test.mjs`、`test/e2e-rebuild-resource.test.mjs`(非物件設定、無效寬高與有效寬高之對照、兩元件之型別警告)、`test/unit-genComponent-updateMode.test.mjs`(繪圖組件之型別宣告)
+**測試**:`test/unit-genComponent.test.mjs`、`test/e2e-rebuild-resource.test.mjs`(非物件設定、兩種`updateMode`改給字串數字布林值之結果、只認自有鍵且與直接使用Highcharts相同、無效寬高與有效寬高之對照、兩元件之型別警告)、`test/unit-genComponent-updateMode.test.mjs`(繪圖組件之型別宣告)
 
 ## R09 Highcharts初始化
 
@@ -115,6 +116,15 @@
 3. 擴充標記以`iniMarkers(Highcharts)`註冊至傳入者;`window.Highcharts`仍須掛載,供w-highcharts之`getFontfamily`、`setFontfamily`取用.
 **盤點指令**:`Grep "iniHighcharts\(" src/` → 定義1處、兩元件各呼叫1處;`Grep "keyInited" src/js/iniHighcharts.mjs` → 程式碼列3處(定義、判斷、寫入),寫入為函數內最後一個設定
 **測試**:`test/unit-iniHighcharts.test.mjs`(各案以獨立node行程執行:highcharts於載入當下決定匯出何者)
+
+## R10 README範例與示範所寫者須實際生效
+
+**規則**:
+1. README之範例於頁內模板亦可照用:多字之prop以連字號書寫(`update-mode`、`:update-mode`),因瀏覽器先把頁面之屬性名轉為小寫.`.vue`內不在此限.現有之多字prop只有`updateMode`.
+2. 示範(`src/AppZone*.vue`)不寫本套件未載入之模組之設定,亦不寫於示範尺寸下不會成立之`responsive`規則(示範圖寬固定620).
+3. README〈Highcharts modules〉所列與`src/js/iniHighcharts.mjs`載入者一致,增減模組時兩處同改.
+**盤點指令**:`Grep "updateMode=" README.md` → 0處;`Grep "accessibility|responsive" src/*.vue` → 0處;`Grep "^    (HighchartsMore|Module\w+)\(Highcharts\)" src/js/iniHighcharts.mjs` → 6處
+**測試**:無(文件與示範);改示範時以真瀏覽器比對改前改後各圖之截圖
 
 ## 改動範圍 → 測試檔 對照
 

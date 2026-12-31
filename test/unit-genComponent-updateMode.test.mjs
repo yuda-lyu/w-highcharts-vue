@@ -919,6 +919,50 @@ describe('genComponent: 建圖、更新、銷毀中途拋錯或組件已銷毀',
         }
     })
 
+    //建圖當下即釋放之圖表: chart.events.destroy拋錯者同樣留在Highcharts.charts, 圖片到達後照樣呼叫setReflow
+    it('建圖期間使用端回呼內銷毀組件, 圖片於其後才到達: 該圖destroy拋錯與否皆不建立ResizeObserver, 錯誤照常往外拋; 沒有銷毀者照常收集', function() {
+        for (let [name, kill, destroyFail, n] of [
+            ['銷毀組件且圖表destroy拋錯', true, true, 0],
+            ['銷毀組件而圖表destroy不拋錯', true, false, 0],
+            ['沒有銷毀組件', false, false, 1],
+        ]) {
+            for (let how of ['初建', '重建']) {
+                FakeRO.all = []
+                let on = how === '初建'
+                let e = mkEnv({
+                    hasLoaded: false,
+                    onLoad: () => {
+                        if (on && kill) {
+                            e.fail.destroy = destroyFail
+                            e.destroy()
+                        }
+                    },
+                })
+                let run = () => e.mount()
+                if (how === '重建') {
+                    e.mount()
+                    on = true
+                    run = () => e.change({ a: 1 }, { a: 0 })
+                }
+                if (destroyFail) {
+                    assert.throws(run, /destroy fail/, `${name}, ${how}`)
+                }
+                else {
+                    run()
+                }
+                let chart = e.charts.at(-1)
+                assert.ok(e.vm.chart === (kill ? null : chart), `${name}, ${how}: 組件之chart`)
+                chart.setReflow() //圖片到達
+                assert.strictEqual(FakeRO.all.length, n, `${name}, ${how}: 建立之偵測器數`)
+                assert.strictEqual(alive(), n, `${name}, ${how}: 存活之偵測器數`)
+                if (!kill) {
+                    e.destroy()
+                    assert.strictEqual(alive(), 0, `${name}, ${how}: 其後銷毀組件`)
+                }
+            }
+        }
+    })
+
     //onload因回呼拋錯而中斷者chart.hasLoaded未設, 其後有圖片載入完成即再次onload
     it('圖已畫出而回呼拋錯且尚未載入完成: 其後才呼叫之setReflow所建立之ResizeObserver同樣收集, 於重建與銷毀時disconnect', function() {
         let e = mkEnv({ hasLoaded: false })

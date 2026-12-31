@@ -97,7 +97,8 @@ Directly use:
 //app and component
 <div id="app">
     <w-highcharts-vue
-        ...
+        :options="options"
+        update-mode="rebuild"
     ></w-highcharts-vue>
 </div>
 
@@ -108,10 +109,14 @@ Vue.use(window['w-highcharts-vue'])
 new Vue({
     el: '#app',
     data: {
-        ...
+        options: {
+            ...
+        }
     }
 })
 ```
+
+In a template written in the page itself, as above, write a prop name of more than one word with hyphens: `update-mode`, or `:update-mode` when it is bound. The browser turns the attribute names of a page into lowercase before Vue reads them, so `updateMode` arrives as `updatemode`, which is not a prop of the component. In `.vue` files and in string templates both spellings work.
 
 ## 用法
 
@@ -143,6 +148,12 @@ export default {
 
 ## Breaking changes
 
+### 晚於 1.0.115 之版本
+
+| 項目 | 改前 | 改後 | 使用端該怎麼改 |
+| --- | --- | --- | --- |
+| 於建圖期間之回呼內銷毀元件,而該圖表之 `chart.events.destroy` 拋錯,其圖片較晚載入完成 | 留下一個 `ResizeObserver` | 不再留下 | 不必改 |
+
 ### 晚於 1.0.114 之版本
 
 | 項目 | 改前 | 改後 | 使用端該怎麼改 |
@@ -159,7 +170,8 @@ export default {
 | 項目 | 改前 | 改後 | 使用端該怎麼改 |
 | --- | --- | --- | --- |
 | `options.chart.width`、`height` 給 Highcharts 不採用之值(`''`、`NaN`、`0`、無法解析之高度字串如 `'abc%'`) | 建圖時取容器尺寸,其後該維度固定,不隨容器變化 | 視為未給,隨容器變化 | 要固定者改給數字;要隨容器者不必改 |
-| `options` 給字串、數字、布林值 | 拋 `TypeError`,圖表空白 | 視為未給(`{}`),畫出空圖表;Vue 仍輸出型別警告 | 以拋錯判斷設定有誤者,改為自行檢查後再傳入 |
+| `options` 給字串、數字、布林值,`updateMode` 為 `'rebuild'`(預設),或圖表尚未建立 | 拋 `TypeError`,圖表空白 | 視為未給(`{}`),畫出空圖表;Vue 仍輸出型別警告 | 以拋錯判斷設定有誤者,改為自行檢查後再傳入 |
+| `options` 改給字串、數字、布林值,`updateMode` 為 `'update'` 而圖表已建立 | 拋 `TypeError`,原圖保留 | 視為未給(`{}`),不拋錯,原圖保留;Vue 仍輸出型別警告 | 同上;要清空圖表者改給 `{ series: [] }` |
 | `options.chart` 給字串或陣列 | 展開為數字索引鍵後傳給 Highcharts | 視為未給 | 不必改 |
 | 於 `chart.events.load` 等回呼內自建之 `ResizeObserver` | 圖表重建或元件銷毀時一併被解除 | 不再解除(觀察圖表容器本身者除外,仍隨圖表解除) | 不再需要時自行呼叫 `disconnect()` |
 | 於無 `window` 之環境(例如伺服器端)匯入 | 拋 `TypeError` | 不拋錯,元件輸出空 `<div>` | 不必改 |
@@ -176,6 +188,8 @@ export default {
 | WHighchartsVue | `w-highcharts-vue` | Highcharts chart, use `options` for [highcharts settings](https://www.highcharts.com/demo) |
 | WHighstockVue | `w-highstock-vue` | Highstock chart, use `options` for [highstock settings](https://www.highcharts.com/stock/demo) |
 
+Only the own keys of `options` and of `options.chart` are used. A key inherited from a prototype (for example of an object made with `Object.create`) counts as not given, because Highcharts itself reads only own keys when it merges settings.
+
 Use `$refs` for accessing the inner chart instance:
 ```alias
 //template
@@ -186,6 +200,21 @@ Use `$refs` for accessing the inner chart instance:
 
 //chart, an instance of Highcharts.Chart
 let chart = this.$refs.hc.$refs.$self.chart
+```
+
+### Highcharts modules
+
+These Highcharts modules are loaded by this package: `highcharts-more`, `stock`, `annotations`, `heatmap`, `boost` and `boost-canvas`. The marker symbols of `w-highcharts` are registered too.
+
+Settings that belong to any other module (for example `accessibility`, `exporting`, `drilldown` or the series type `solidgauge`) have no effect or raise an error until you load that module yourself. Load it once, before the first chart is built, from the same version of Highcharts as the one in this package (`window.Highcharts.version`):
+```alias
+//npm
+import WHighchartsVue from 'w-highcharts-vue'
+import ModuleAccessibility from 'highcharts/modules/accessibility.js'
+ModuleAccessibility(window.Highcharts)
+
+//browser, after the script of w-highcharts-vue, with the file modules/accessibility.js of highcharts
+<script src="accessibility.js"></script>
 ```
 
 ## updateMode
@@ -207,7 +236,7 @@ Any other value (not a string, or an unknown string such as `'Update'`) is treat
 ```alias
 <w-highcharts-vue
     :options="options"
-    updateMode="update"
+    update-mode="update"
 ></w-highcharts-vue>
 ```
 
@@ -215,7 +244,7 @@ Because `'rebuild'` creates a new `Highcharts.Chart` on every change, the instan
 
 ### Why `chart.update` is not the default (known issues of Highcharts `chart.update`)
 
-`chart.update` is a *merge*, not a *replacement*, and Highcharts itself does not guarantee that an updated chart equals a newly created one. The following was observed with Highcharts 11.4.8 in a real browser (line numbers refer to `node_modules/highcharts/highstock.src.js`; the core part is the same in `highcharts.src.js`). With `updateMode="update"` you accept all of them:
+`chart.update` is a *merge*, not a *replacement*, and Highcharts itself does not guarantee that an updated chart equals a newly created one. The following was observed with Highcharts 11.4.8 in a real browser (line numbers refer to `node_modules/highcharts/highstock.src.js`; the core part is the same in `highcharts.src.js`). With `update-mode="update"` you accept all of them:
 
 1. **Omitted keys keep their old values** (`Chart.update` merges into the user options, `:37593-37594`; `Axis.update` is `merge(this.userOptions, options)`, `:21392`, documented at `:21373-21374`). Only an explicit `undefined` can override (`:412-414`), and keys whose default is not `undefined` (for example `lineWidth`) cannot be restored that way. *Consequence:* options A has `yAxis.max: 3`, options B omits it, the axis still stops at 3. The same applies to the size settings handled by this component: an omitted `chart.width`, `chart.height` or `chart.reflow` keeps its previous value, and `width: null`, `height: null` or `reflow: true` makes the chart follow the container again. Highcharts maintainers answered in [issue #14969](https://github.com/highcharts/highcharts/issues/14969) that recreating the chart is the only way to get a non-merging update.
 2. **Tick interval and range can differ from a new chart.** A new chart computes the first ticks with a reduced axis length (plot height minus the room reserved for x axis labels, `Chart.render`, `:36979-37054`); an update uses the final axis length (`Chart.redraw`, `:35779`, `:35848-35851`; `len` is kept by `Axis.keepProps`, `:21472-21481`). This is independent of the options: even changing only a series name or only the data can change the result. *Consequence:* the same options and size can give a y axis of `-200..200` with step 100 when created and `-150..150` with step 50 after an update. No option-level fix exists.
